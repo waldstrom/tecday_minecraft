@@ -1,128 +1,155 @@
 # Prüfstand der ausgelieferten Version
 
-**GeoCraft Studio 1.0.0 · 19. November 2026**
+**GeoCraft Studio 1.1.0 · 19. November 2026**
 
-Diese Datei unterscheidet ausgeführte Prüfungen von vorgesehenen Prüfwegen.
-Eine erfolgreiche Prüfung des Python-Codes ersetzt keine Ausführung auf
-jedem Zielbetriebssystem.
+Beide Weltdateien wurden erzeugt und binär unabhängig gelesen. Minecraft
+selbst stand in dieser Umgebung nicht zur Verfügung. Dieses Protokoll
+unterscheidet ausgeführte Prüfungen von offenen Prüfungen auf dem Schulgerät.
 
-## Ausgeführt: 66 automatisierte Tests
+## Automatisierte Prüfungen
 
-Aufruf:
+    python -m pytest -q
+    node --check src/geocraft/web/app.js
+    node tests/frontend_geometry.cjs
 
-    python -m pytest tests -q
+**185 Python-Tests bestanden**, zusätzlich JavaScript-Syntaxprüfung und
+WebGIS-Interaktionstests bestanden. Zwei Deprecation-Warnungen betreffen
+AnyIO/Pytest und Starlette/HTTPX. Keine Prüfung schlug fehl.
 
-Ergebnis: **66 passed**.
-Es traten zwei Deprecation-Warnungen aus der Testumgebung auf, keine
-fehlgeschlagenen Prüfungen.
+Die Prüfungen umfassen:
 
-Die Tests decken ab:
+- STAC-Auswahl je Kachel, Bildjahre, RGB/RGBA/RGBN, Alpha/NoData, fehlende
+  Bilddeckung und Vorrang funktionaler Geometrien.
+- 114 TLM-Objektcodes in 16 Layer-Domänen sowie ihre Textentsprechungen;
+  gleiche Zahlen aus unterschiedlichen Layern werden getrennt interpretiert.
+- 330 veröffentlichte numerische TypoCH-Codes, aktuelle Quellfelder,
+  Rasterorientierung, Prioritäten und Lücken der Lebensraumkarte.
+- LFI-Fensterzugriff mit HTTP-Range, Größenlimits, Abbruch und geprüfte
+  Wiederverwendung; gemessene Vegetationshöhen und Lichtungen sowie räumlich
+  gemittelte Waldmischungswahrscheinlichkeiten.
+- Echte GeoTIFF-/GeoPackage-Kartenvorschauen mit transparentem NoData,
+  geometrischem Zuschnitt und EPSG:2056.
+- Lokale TLM-Referenzen ohne erneuten Download, erneute Planung bei
+  verschobenem Rasterausschnitt und Invalidierung veralteter Themenabfragen.
+- Den automatisierten Auftrag bis zu beiden Weltformaten; optionale
+  Ausfälle bleiben in den Ergebnis-Metadaten erhalten.
+- Unabhängiges NBT-/Anvil-Lesen der Java-Welt, negative Koordinaten,
+  Gebäudegeometrien, Blockpaletten und sichere Startpositionen.
+- Little-Endian-NBT, CRC32C, fragmentierte LevelDB-Journale, sämtliche
+  Bedrock-Subchunks und alle 100 Materialien gegen Mojangs Schema 1.20.50.
+- Native LevelDB-Wiederherstellung mit `plyvel` auf einer Kopie der Ausgabe.
+  Diese Bibliothek wird nur für die unabhängige Prüfung benötigt.
+- Downloads, Prüfsummen, sicheres Entpacken, Jobabbruch, Neustartzustände,
+  atomare Ausgabe und geschützte Artefaktpfade.
 
-- Auswahl aktueller STAC-Kacheln, richtige Auflösung, Größenangaben und
-  Behandlung unbekannter Dateigrößen.
-- Offizielle HTTPS-Downloadziele, Prüfsummen, Fortsetzung, Abbruch,
-  Wiederverwendung geprüfter Dateien und sicheres ZIP-Entpacken.
-- Projektparameter, lokale Dateien, SQLite-Persistenz und explizite
-  Auswahl der zu ladenden Assets.
-- Hintergrundaufträge, Einzelworker, Fehler- und Abbruchstatus sowie
-  Kennzeichnung unterbrochener Aufträge nach Neustart.
-- Lokale Origin-/Host-Prüfung, Zugriff auf Ausgabe-Artefakte,
-  Verzeichnistraversal und geschütztes Beenden des Dienstes.
-- Tatsächliches Starten des HTTP-Dienstes als eigener Prozess, Abruf
-  seiner Webseite und API, erneuter Start ohne zweite Instanz und Beenden.
-- Unabhängiges Lesen erzeugter NBT- und Anvil-Daten mit nbtlib,
-  negative Chunkkoordinaten, Blockpaletten und sichere Spawnposition.
-- Triangulierung konkaver Polygone und Polygone mit Löchern,
-  Erhalt echter 3D-Flächen trotz zusätzlicher Höhenattribute,
-  Höhenbereichsprüfung und TLM-Klassifizierung.
-- Atomare Ausgaben und Erhalt vorheriger erfolgreicher Läufe bei Fehlern.
+Die Node-Prüfung arbeitet ohne Browser. Sie prüft rechteckiges Zeichnen und
+Verschieben des Ausschnitts, unabhängige Kartennavigation, nordgerichtete
+LV95-Geometrie, GeometryCollections, GeoJSON-MIME, beide Exportformate und
+den Luftbild-/Material-Vergleichsregler.
 
-## Ausgeführt: realer Download und Verarbeitung über die API
+## Realer automatisierter Unterrichts-Workflow: Möhlin
 
-Testgebiet bei Möhlin:
+Gebiet: **256 × 256 Meter**, EPSG:2056
+`[2630050, 1268200, 2630306, 1268456]`, **2 Meter pro Block**.
 
-    EPSG:2056
-    xmin = 2630050
-    ymin = 1268200
-    xmax = 2630306
-    ymax = 1268456
-    Auflösung = 2 Meter pro Block
+Der Lauf verwendete tatsächliche API-Routen und den Jobmanager, echte
+Quelldateien und öffentliche Dienste. Die Verarbeitung war nicht simuliert.
 
-Der vollständige Lauf verwendete die tatsächlichen API-Routen für
-Projektanlage, Downloadplanung, Download, Verarbeitung, PNG-Vorschau,
-Zusatzartefakte und Welt-ZIP.
-
-| Quelle | Tatsächlich bezogene Datei | Größe |
+| Eingang | Tatsächlich verwendet | Nachweis |
 | --- | --- | --- |
-| swissALTI3D | swissalti3d_2021_2630-1268_2_2056_5728.tif | 1.004.062 Bytes |
-| swissBUILDINGS3D | swissbuildings3d_3_0_2024_1048-43_2056_5728.gdb.zip | 17.272.607 Bytes |
+| swissALTI3D | Kachel 2021, 2 m | Vorhandener, zuvor geprüfter Originaldownload |
+| SWISSIMAGE | Kachel 2024, 2 m, RGB | Neu bezogen und per SHA256 geprüft |
+| swissBUILDINGS3D | FileGDB-Kachel 2024 | Vorhandener, zuvor geprüfter Originaldownload |
+| LFI-CHM | Mosaik 2025, Quellaufnahmen 2018–2025 | Echter Range-Ausschnitt: 35.926 Byte |
+| LFI-Waldmischung | Öffentliches 10-m-Raster | Echter Range-Ausschnitt: 2.891 Byte |
+| Lebensraumkarte | Aktuelle v1.2 | Eine begrenzte offizielle Gebietsanfrage; Klassenraster und GeoJSON-Nachweis |
+| Flachmoore, Trockenwiesen, ÖV | Drei echte Gebietsanfragen | In diesem kleinen Ausschnitt keine zusätzlichen Treffer |
 
-Beide Downloads wurden anhand der vom Anbieter bereitgestellten SHA256
-geprüft. Zusätzlich wurde eine echte HTTP-Range-Fortsetzung ab Byte 65.536
-für die DEM-Datei geprüft.
+Ergebnis:
 
-Verarbeitungsergebnis des abschließenden Gesamtlaufs:
+- **128 × 128 horizontale Blockspalten**.
+- **212 Gebäudekomponenten und 13.701 Dreiecke**.
+- **39 Vegetationsobjekte** mit CHM-Höhen; bei 29 wirkte zusätzlich der
+  geglättete Waldmischungsgrad.
+- **100 % Luftbilddeckung und 100 % gültige CHM-Zellen**. 2.829 CHM-Zellen
+  lagen mindestens zwei Meter über Grund.
+- **9,216 % klassifizierte Waldmischungszellen**. Übrige Werte bleiben NoData
+  und werden nicht als Nadelwald interpretiert. Mittelungsfenster: 42 Meter.
+- **85,205 % Deckung der Lebensraumkarte**, mit ausdrücklicher Warnung.
+  Klassen: Wald, Fluss, Ruderalflächen, Gebäudegrundflächen, Acker-/Gartenflächen,
+  versiegelte Flächen, Straße, Weg, Bahn und Wasserflächen.
+- **64 Java-Chunks in vier Regiondateien** und **64 Bedrock-Chunks mit
+  1.536 Subchunks**.
+- Echte `world.mcworld` und `world.zip`, Metadaten, Quellenhinweise,
+  Luftbild-, Material-, topografische und isometrische Vorschauen.
 
-- 128 × 128 horizontale Blockspalten auf 256 × 256 Metern.
-- 212 Gebäudekomponenten und 13.701 verarbeitete Dreiecke.
-- 64 Minecraft-Chunks in vier Regiondateien.
-- Vollständiger Weltordner mit eindeutigem Namen, Quellenhinweisen,
-  Metadaten, level.dat und Regiondateien.
-- Java-Datenversion 3700 in unabhängig gelesenem level.dat.
-- Welt-ZIP auf ZIP-Integrität geprüft.
-- PNG-Vorschau und alle aufgeführten Zusatzartefakte über die API abrufbar.
-- Keine Verarbeitungswarnungen in diesem Lauf.
+Die `.mcworld` enthält `level.dat`, `levelname.txt` und `db/` direkt an der
+Archivwurzel. Ein unabhängiger nativer LevelDB-Leser stellte alle **1.920
+Datensätze** mit Prüfsummenprüfung wieder her. Ein unabhängiger NBT-Leser
+las sämtliche **1.536 Subchunks** und die Weltmetadaten. Beide Archive
+bestanden die ZIP-Integritätsprüfung. Downloads und alle Ergebnisartefakte
+waren über die tatsächliche API abrufbar.
 
-Die reine Verarbeitung benötigte in dieser Testumgebung ungefähr zehn
-Sekunden. Das ist keine Laufzeitgarantie für andere Rechner oder Gebiete.
+Lokale WebGIS-Ebenen wurden ebenfalls über die API geprüft: Luftbild, CHM,
+Waldmischung und Lebensraumkarte als transparente PNGs; die 212
+Gebäudekomponenten und der leere zusätzliche Themenausschnitt als GeoJSON.
 
-Die tatsächliche Ausgabe dieses Tests wurde als topografische Vorschau
-visuell kontrolliert. Es handelt sich um eine Ausgabeprüfung, nicht um
-einen Screenshot des Browser-Dashboards.
+Die wiederholte reine Verarbeitung benötigte rund 12–16 Sekunden; externe
+Datenabrufe kommen hinzu. Das ist keine allgemeine Laufzeitgarantie.
 
-## Ausgeführt: ergänzende Eingabe- und Installationsprüfungen
+Die [isometrische Vorschau](images/mohlin-swissimage-isometric.png) wurde
+visuell geprüft. Sie zeigt die exportierten oberen Blockmaterialien als
+vereinfachte Säulenansicht und ist kein Minecraft- oder Browser-Screenshot.
 
-- Die Offline-Demo wurde über den realen Jobmanager erzeugt und ihre
-  Welt-ZIP- und Vorschau-Endpunkte wurden abgerufen.
-- Der aktuelle SwissBuildings-TIN-Z-Datensatz wurde über den GDAL-C-API-Pfad
-  gelesen. GDAL 3.10.3 des Systems konnte denselben Datensatz mit
-  ogr.Open öffnen und TIN in MultiPolygon-Z-Flächen überführen.
-- Ein offizieller kleiner swissTLM3D-2.4-Beispieldatensatz wurde geladen.
-  Seine FileGDB-Layer, zusammengesetztes CRS und numerischen Objektarten
-  wurden für Bodenbedeckung, Straßen, Wasser und Bäume geprüft.
-- Die editierbare Paketinstallation über pip und der Doctor-Befehl wurden
-  ausgeführt.
-- JavaScript-Syntax und DOM-Referenzen der Oberfläche wurden statisch geprüft.
-- Windows-PowerShell-Aufrufe, Pfadquotierung, Conda-Erkennung und
-  Behandlung verschobener Repositorys wurden im Code geprüft.
+## Weitere reale Datenprüfungen
 
-## Nicht als erfolgreich geprüft ausgeben
+**SWISSIMAGE-RGBN:** Zwei echte Genfer Kacheln mit Bildjahr 2026 wurden
+bezogen und verarbeitet. Vollständige AOI-Deckung; RGB-Bänder für Farben,
+Nahinfrarotband 4 ausdrücklich nicht als Transparenz verwendet. Daraus wurde
+keine zweite Beispielwelt erzeugt.
 
-**Windows-Ausführung:** Es stand keine Windows-Laufzeit zur Verfügung.
-Die Batch-/PowerShell-Dateien wurden deshalb nicht auf Windows ausgeführt.
+**Themenquellen:** Separate kleine reale Anfragen lieferten vier
+Flachmoorpolygone, ein Trockenwiesenpolygon und 15 Personenverkehrshaltestellen
+aus 142 BAV-Rohobjekten. Diese liegen in anderen Testausschnitten und werden
+nicht als Treffer der Möhlin-Welt ausgegeben.
 
-**Windows-Conda-Solve:** Ein win-64-Probelauf wurde versucht. Der
-Ausführungsproxy blockierte Teile der conda-forge-Metadaten mit HTTP 403.
-Der Vorgang lieferte weder eine bestätigte Lösung noch einen
-Abhängigkeitskonflikt. environment.yml ist eine Versionsspezifikation,
-kein getestetes plattformspezifisches Lockfile.
+**Karten:** Alle **21** angegebenen WMS-Layer sind im tatsächlichen
+GetCapabilities-Dokument des Bundes vorhanden. Ein echter WMS-Luftbildabruf
+lieferte ein gültiges 512 × 512-PNG.
 
-**Browserdarstellung:** Die Umgebung blockierte den Start des
-Shell-Chromium; der separate Cloud-Browser erreichte den lokalen
-Ausführungsdienst nicht. Es wurde daher keine erfolgreiche visuelle
-Desktop-/Mobilprüfung des Dashboards behauptet.
+**TLM:** Ein offizieller kleiner swissTLM3D-2.4-Beispieldatensatz als FileGDB
+wurde gelesen; Layer, Domänen und Ausdehnung wurden geprüft. Materialprioritäten
+und Brücken-/Tunnelregeln werden zusätzlich mit kontrollierten Geometrien
+getestet. Der nationale TLM-Download wurde nicht ausgeführt. Die Möhlin-Welt
+nutzte die Lebensraumkarte; der TLM-Beispieldatensatz liegt an einem anderen Ort.
 
-**Minecraft-Spiel:** Die Weltdateien wurden binär unabhängig geprüft.
-Minecraft selbst wurde nicht gestartet. Das Öffnen im Spiel bleibt
-eine zusätzliche Prüfung auf dem Zielrechner.
+## Verbleibende Prüfungen auf dem Zielsystem
 
-**FME-Gleichheit:** Eine Referenzausgabe der alten FME-Workbench lag
-nicht vor. Blockgenaue Gleichheit ist nicht bestätigt.
+**Minecraft Education / Bedrock:** Formatziele sind Bedrock 1.20.50 und
+kompatible neuere Clients. Keine Mods, Behavior Packs oder experimentellen
+Blöcke sind erforderlich. Minecraft/Education wurden hier nicht gestartet.
+Vor dem Unterricht muss die `.mcworld` auf einem Schulgerät mit der wirklich
+eingesetzten Version importiert werden. Ältere Education-Versionen sind
+nicht automatisch kompatibel.
 
-## Mitgelieferter weiterer Prüfweg
+**Java:** Ziel Java 1.20.4, DataVersion 3700. Die Weltdateien wurden unabhängig
+gelesen; das Spiel wurde nicht gestartet.
 
-Der GitHub-Actions-Workflow prüft das Repository nach einem Push auf
-Windows und Ubuntu mit einer Conda-Umgebung und führt unter Windows
-zusätzlich die PowerShell-Syntaxprüfung aus.
-Dieser Workflow wurde vorbereitet, aber nicht bereits in einem
-GitHub-Repository des Nutzers ausgeführt.
+**Windows:** Batch-/PowerShell-Dateien wurden im Code geprüft, aber nicht
+unter Windows ausgeführt. Ein früherer Windows-Conda-Probelauf konnte wegen
+blockierter Metadatenabrufe nicht abschließend geprüft werden.
+
+**Browserdarstellung:** Shell-Chromium konnte hier nicht starten; der
+separate Cloud-Browser erreichte den lokalen Dienst nicht. Eine erfolgreiche
+visuelle Desktop-/Mobilprüfung wird daher nicht behauptet. API, Syntax und
+geometrische Interaktionen sind geprüft.
+
+**FME:** Ohne passende Referenzausgabe ist blockgenaue Gleichheit mit der
+ursprünglichen Workbench nicht bestätigt.
+
+## Vorbereitete CI-Prüfung
+
+GitHub Actions ist für Windows und Ubuntu eingerichtet: GIS, Python-Tests,
+WebGIS-Geometrie sowie PowerShell-Syntax unter Windows; Ubuntu installiert
+zusätzlich den unabhängigen nativen LevelDB-Prüfer. Der Workflow wurde
+vorbereitet, aber noch nicht auf dem Zielrepository ausgeführt.

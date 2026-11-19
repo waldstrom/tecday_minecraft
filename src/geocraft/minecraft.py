@@ -51,6 +51,16 @@ AIR, GRASS, DIRT, STONE, COBBLE, WATER, OAK_LOG, OAK_LEAVES = range(8)
 SPRUCE_LOG, SPRUCE_LEAVES, DIRT_PATH, BEDROCK, STONE_BRICKS = range(8, 13)
 COARSE_DIRT, BRICKS, GLASS, SNOW, ICE, SPRUCE_PLANKS = range(13, 19)
 
+from .palette import register_photo_palettes
+
+PHOTO_PALETTES = register_photo_palettes(PALETTE)
+
+# Semantic forest/rail-bed materials are not automatic photo candidates.
+PODZOL = len(PALETTE)
+PALETTE.append(("podzol", {"snowy": "false"}, (109, 78, 44)))
+GRAVEL = len(PALETTE)
+PALETTE.append(("gravel", {}, (132, 126, 126)))
+
 
 def _s(value: str) -> bytes:
     # NBT uses modified UTF-8 (Java DataInput.readUTF), including surrogate pairs.

@@ -27,6 +27,22 @@ class Store:
                 job.update(status="interrupted", finished_at=now(),
                            message="Der vorherige Dienst wurde beendet. Auftrag erneut starten.")
                 self.put("jobs", job)
+        # Existing 1.0 projects keep their established semantic appearance.
+        # New projects use the imagery defaults from ProjectSettings.
+        from .models import PATH_CATEGORIES
+        for project in self.list("projects"):
+            before = json.dumps(project, sort_keys=True)
+            project.setdefault("color_mode", "semantic")
+            project.setdefault("material_palette", "balanced")
+            project.setdefault("color_roofs", False)
+            project.setdefault("orthophoto_year", None)
+            project.setdefault("export_formats", ["bedrock", "java"])
+            project.setdefault("semantic_sources", [])
+            paths = project.setdefault("paths", {})
+            for category in PATH_CATEGORIES:
+                paths.setdefault(category, [])
+            if json.dumps(project, sort_keys=True) != before:
+                self.put("projects", project)
 
     def connect(self):
         conn = sqlite3.connect(self.db, timeout=30)

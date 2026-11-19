@@ -1,4 +1,4 @@
-GEOCRAFT STUDIO
+GEOCRAFT STUDIO 1.1
 Geodaten herunterladen und Minecraft-Welten erstellen
 
 1. Dieses ZIP vollstaendig entpacken.
@@ -7,24 +7,41 @@ Geodaten herunterladen und Minecraft-Welten erstellen
    installieren. Die Option "Just Me" reicht.
 3. Install_Conda.bat doppelklicken und Installation abwarten.
 4. Start_Dashboard.bat doppelklicken.
-5. Im Browser "Offline-Demo starten" oder ein echtes Gebiet auswaehlen.
+5. Im Browser "Offline-Demo ausprobieren" oder ein echtes Gebiet auswaehlen.
 
 Der Dienst laeuft nur auf deinem Computer. Das Konsolenfenster offen lassen.
 Stop_Dashboard.bat oder Strg+C beendet den Dienst.
 
 Echte Geodaten:
-Ort suchen -> Gebiet festlegen -> verfuegbare Daten finden ->
-Dateien auswaehlen und herunterladen -> Welt erzeugen.
+Ort suchen -> auf der Karte ein Gebiet zeichnen -> Daten auswaehlen ->
+"Daten laden & beide Welten erzeugen".
+Zum Einstieg: 256 oder 512 Meter Kantenlaenge, 2 Meter pro Block.
 
-Weltimport:
-Welt-ZIP entpacken und den darin enthaltenen GeoCraft-Weltordner nach
+Eine vorhandene swissTLM3D-Datei mit "Datei verknuepfen" referenzieren.
+Die Datei bleibt an ihrem Ort und kann fuer mehrere Ausschnitte dienen.
+Der nationale TLM-Download muss extra aktiviert werden (mehrere GB moeglich).
+LFI-Vegetationshoehen, Waldmischungsgrad und Lebensraumkarte beeinflussen
+die Hoehen, Baumartenmischung und fachlich passenden Materialien.
+
+Weltimport - Bedrock / Minecraft Education:
+Die erzeugte .mcworld-Datei herunterladen und mit Minecraft oeffnen.
+In Education alternativ Spielen / Play -> Importieren / Import waehlen.
+Ziel: Bedrock ab 1.20.50 und kompatible Education-Versionen.
+Vor dem Unterricht einen kleinen Ausschnitt auf der Schulversion pruefen:
+Der Import in ein laufendes Spiel wurde hier nicht ausgefuehrt.
+
+Weltimport - Minecraft Java:
+Das zusaetzliche Java-Welt-ZIP entpacken und den GeoCraft-Weltordner nach
 %APPDATA%\.minecraft\saves kopieren.
-Zielversion: Minecraft Java Edition 1.20.4. Keine Bedrock-Welt.
+Zielversion: Minecraft Java Edition 1.20.4.
+Neue Projekte erzeugen standardmaessig beide Formate.
 
 Weitere Informationen:
 README.md                  Funktionen und Ablauf
 docs/INSTALL_WINDOWS.md    Conda-Optionen und Fehlerhilfe
 docs/FME_PORTING.md        Uebertragung der Workbench und Grenzen
+docs/SWISS_DATA_SOURCES.md Datenquellen, Materialregeln und Abdeckung
+docs/MANIFOLD_SOURCES.md   Abgleich der oeffentlich genannten Datenquellen
 docs/VALIDATION.md         Tatsaechlich ausgefuehrte Pruefungen
 
 Das Repository benoetigt weder FME noch einen OpenAI-API-Schluessel.

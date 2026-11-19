@@ -11,13 +11,13 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import __version__
 from .jobs import ACTIVE, JobManager
-from .models import AssetSelection, PathSettings, ProjectSettings
+from .models import AssetSelection, PathSettings, ProjectSettings, WorkflowSettings
 from .store import Store, now
 
 DEPENDENCIES = {
@@ -131,12 +131,30 @@ def create_app(data_dir: Path, shutdown_callback=None, shutdown_token: str | Non
             "data_dir": str(store.root), "dependencies": dependency_versions(),
             "active_job": jobs.active(), "free_disk_bytes": disk.free,
             "python": sys.version.split()[0], "minecraft_target": "Java 1.20.4",
+            "export_targets": ["Bedrock 1.20.50+ (.mcworld)", "Java 1.20.4 (.zip)"],
             "max_grid_size": 1024, "demo_available": True,
         }
 
     @app.get("/api/projects")
     def list_projects():
         return store.list("projects")
+
+    @app.get("/api/sources")
+    def sources():
+        from .sources import get_source_catalog
+        return get_source_catalog()
+
+    @app.get("/api/map/preview")
+    def map_image(bbox: str, layer: str = "orthophoto", size: int = 768):
+        from .maps import map_preview
+        try:
+            content = map_preview(bbox, layer, size)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(502, f"Kartenvorschau nicht erreichbar: {exc}") from exc
+        return Response(content=content, media_type="image/png",
+                        headers={"X-Map-CRS": "EPSG:2056", "X-Map-Source": "geo.admin.ch WMS"})
 
     @app.post("/api/projects", status_code=201)
     def new_project(settings: ProjectSettings):
@@ -155,13 +173,18 @@ def create_app(data_dir: Path, shutdown_callback=None, shutdown_token: str | Non
             raise HTTPException(422, "Nur Projekteinstellungen können hier geändert werden.")
         from pydantic import ValidationError
         try:
-            settings = ProjectSettings(**({k: project[k] for k in allowed} | values))
+            settings = ProjectSettings(**({k: project[k] for k in allowed if k in project} | values))
         except ValidationError as exc:
             raise HTTPException(422, str(exc)) from exc
-        changed_area = any(k in values and values[k] != project[k] for k in ("bbox_lv95", "datasets", "resolution"))
+        changed_area = any(k in values and values[k] != project.get(k)
+                           for k in ("bbox_lv95", "datasets", "resolution", "orthophoto_year"))
+        changed_semantics = any(k in values and values[k] != project.get(k)
+                               for k in ("bbox_lv95", "semantic_sources"))
         project.update(settings.model_dump(), updated_at=now())
         if changed_area:
             project["plan"] = None
+        if changed_semantics:
+            project["semantic_data"] = None
         return store.put("projects", project)
 
     @app.get("/api/places")
@@ -180,16 +203,44 @@ def create_app(data_dir: Path, shutdown_callback=None, shutdown_token: str | Non
         ensure_idle(project_id)
         if project["demo"]:
             raise HTTPException(422, "Die Offline-Demo benötigt keine Downloads.")
-        from .catalog import build_download_plan
+        from .workflow import plan_project
         try:
-            plan = build_download_plan(
-                project["bbox_lv95"], project["datasets"], project["resolution"]
-            )
+            plan = plan_project(project)
         except Exception as exc:
             raise HTTPException(502, f"Downloadplan konnte nicht erstellt werden: {exc}") from exc
         project.update(plan=plan, updated_at=now())
         store.put("projects", project)
         return plan
+
+    @app.post("/api/projects/{project_id}/workflow")
+    def workflow(project_id: str, options: WorkflowSettings):
+        project = project_or_404(project_id)
+        ensure_idle(project_id)
+        if options.asset_ids:
+            selected_assets(project, options)
+        project = dict(project, _workflow_options=options.model_dump())
+        return start(project, "workflow")
+
+    @app.get("/api/projects/{project_id}/map-layers")
+    def project_layers(project_id: str):
+        from .project_maps import map_layers
+        return map_layers(project_or_404(project_id))
+
+    @app.get("/api/projects/{project_id}/map-data")
+    def project_layer_data(project_id: str, layer: str, bbox: str, size: int = 768):
+        from .project_maps import project_map_data
+        project = project_or_404(project_id)
+        try:
+            data, media_type = project_map_data(project, layer, bbox, size)
+        except FileNotFoundError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(500, f"Lokale Kartenebene konnte nicht gelesen werden: {exc}") from exc
+        if isinstance(data, bytes):
+            return Response(data, media_type=media_type, headers={"X-Map-CRS": "EPSG:2056"})
+        return JSONResponse(data, media_type=media_type, headers={"X-Map-CRS": "EPSG:2056"})
 
     @app.post("/api/projects/{project_id}/download")
     def download(project_id: str, selection: AssetSelection):
@@ -218,6 +269,7 @@ def create_app(data_dir: Path, shutdown_callback=None, shutdown_token: str | Non
         settings = ProjectSettings(
             name="GeoCraft Demo · Alpendorf", demo=True, datasets=[],
             bbox_lv95=[2611000, 1267000, 2611256, 1267256], resolution=2,
+            color_mode="semantic", color_roofs=False,
         )
         project = store.create_project(settings.model_dump())
         return {"project": project, "job": start(project, "demo")}
@@ -289,6 +341,16 @@ def create_app(data_dir: Path, shutdown_callback=None, shutdown_token: str | Non
             result_artifact(project_id, path),
             media_type="application/zip", filename=Path(path).name,
         )
+
+    @app.get("/api/projects/{project_id}/download-bedrock")
+    def download_bedrock(project_id: str):
+        project = project_or_404(project_id)
+        result = project.get("result") or {}
+        path = result.get("world_mcworld")
+        if not path:
+            raise HTTPException(404, "Für dieses Projekt wurde noch keine .mcworld erstellt.")
+        return FileResponse(result_artifact(project_id, path), media_type="application/octet-stream",
+                            filename=Path(path).name)
 
     @app.post("/api/projects/{project_id}/open-output")
     def open_output(project_id: str):

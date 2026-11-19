@@ -1,0 +1,248 @@
+{
+  "source_url": "https://raw.githubusercontent.com/Mojang/bedrock-samples/v1.20.50.3/metadata/vanilladata_modules/mojang-blocks.json",
+  "source_tag": "v1.20.50.3",
+  "minecraft_version": "1.20.50-beta.3",
+  "description": "Factual block names, property types and allowed values for GeoCraft's supported palette, selected from Mojang metadata.",
+  "blocks": {
+    "minecraft:acacia_planks": {},
+    "minecraft:air": {},
+    "minecraft:andesite": {},
+    "minecraft:bedrock": {
+      "infiniburn_bit": {
+        "type": "bool",
+        "values": [
+          false,
+          true
+        ]
+      }
+    },
+    "minecraft:birch_planks": {},
+    "minecraft:black_concrete": {},
+    "minecraft:black_terracotta": {},
+    "minecraft:black_wool": {},
+    "minecraft:blackstone": {},
+    "minecraft:blue_concrete": {},
+    "minecraft:blue_terracotta": {},
+    "minecraft:blue_wool": {},
+    "minecraft:brick_block": {},
+    "minecraft:brown_concrete": {},
+    "minecraft:brown_terracotta": {},
+    "minecraft:brown_wool": {},
+    "minecraft:calcite": {},
+    "minecraft:cherry_planks": {},
+    "minecraft:clay": {},
+    "minecraft:cobblestone": {},
+    "minecraft:cyan_concrete": {},
+    "minecraft:cyan_terracotta": {},
+    "minecraft:cyan_wool": {},
+    "minecraft:dark_oak_planks": {},
+    "minecraft:deepslate": {
+      "pillar_axis": {
+        "type": "string",
+        "values": [
+          "y",
+          "x",
+          "z"
+        ]
+      }
+    },
+    "minecraft:diorite": {},
+    "minecraft:dirt": {
+      "dirt_type": {
+        "type": "string",
+        "values": [
+          "normal",
+          "coarse"
+        ]
+      }
+    },
+    "minecraft:dirt_with_roots": {},
+    "minecraft:dripstone_block": {},
+    "minecraft:granite": {},
+    "minecraft:grass": {},
+    "minecraft:grass_path": {},
+    "minecraft:gravel": {},
+    "minecraft:gray_concrete": {},
+    "minecraft:gray_terracotta": {},
+    "minecraft:gray_wool": {},
+    "minecraft:green_concrete": {},
+    "minecraft:green_terracotta": {},
+    "minecraft:green_wool": {},
+    "minecraft:hardened_clay": {},
+    "minecraft:ice": {},
+    "minecraft:jungle_planks": {},
+    "minecraft:leaves": {
+      "old_leaf_type": {
+        "type": "string",
+        "values": [
+          "oak",
+          "spruce",
+          "birch",
+          "jungle"
+        ]
+      },
+      "persistent_bit": {
+        "type": "bool",
+        "values": [
+          false,
+          true
+        ]
+      },
+      "update_bit": {
+        "type": "bool",
+        "values": [
+          false,
+          true
+        ]
+      }
+    },
+    "minecraft:light_blue_concrete": {},
+    "minecraft:light_blue_terracotta": {},
+    "minecraft:light_blue_wool": {},
+    "minecraft:light_gray_concrete": {},
+    "minecraft:light_gray_terracotta": {},
+    "minecraft:light_gray_wool": {},
+    "minecraft:lime_concrete": {},
+    "minecraft:lime_terracotta": {},
+    "minecraft:lime_wool": {},
+    "minecraft:magenta_concrete": {},
+    "minecraft:magenta_terracotta": {},
+    "minecraft:magenta_wool": {},
+    "minecraft:mangrove_planks": {},
+    "minecraft:moss_block": {},
+    "minecraft:mossy_cobblestone": {},
+    "minecraft:mud": {},
+    "minecraft:oak_log": {
+      "pillar_axis": {
+        "type": "string",
+        "values": [
+          "y",
+          "x",
+          "z"
+        ]
+      }
+    },
+    "minecraft:oak_planks": {},
+    "minecraft:orange_concrete": {},
+    "minecraft:orange_terracotta": {},
+    "minecraft:orange_wool": {},
+    "minecraft:packed_mud": {},
+    "minecraft:pink_concrete": {},
+    "minecraft:pink_terracotta": {},
+    "minecraft:pink_wool": {},
+    "minecraft:podzol": {},
+    "minecraft:polished_andesite": {},
+    "minecraft:polished_deepslate": {},
+    "minecraft:purple_concrete": {},
+    "minecraft:purple_terracotta": {},
+    "minecraft:purple_wool": {},
+    "minecraft:rail": {
+      "rail_direction": {
+        "type": "int",
+        "values": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ]
+      }
+    },
+    "minecraft:red_concrete": {},
+    "minecraft:red_sandstone": {
+      "sand_stone_type": {
+        "type": "string",
+        "values": [
+          "default",
+          "heiroglyphs",
+          "cut",
+          "smooth"
+        ]
+      }
+    },
+    "minecraft:red_terracotta": {},
+    "minecraft:red_wool": {},
+    "minecraft:sand": {
+      "sand_type": {
+        "type": "string",
+        "values": [
+          "normal",
+          "red"
+        ]
+      }
+    },
+    "minecraft:sandstone": {
+      "sand_stone_type": {
+        "type": "string",
+        "values": [
+          "default",
+          "heiroglyphs",
+          "cut",
+          "smooth"
+        ]
+      }
+    },
+    "minecraft:smooth_basalt": {},
+    "minecraft:snow": {},
+    "minecraft:spruce_log": {
+      "pillar_axis": {
+        "type": "string",
+        "values": [
+          "y",
+          "x",
+          "z"
+        ]
+      }
+    },
+    "minecraft:spruce_planks": {},
+    "minecraft:stone": {},
+    "minecraft:stonebrick": {
+      "stone_brick_type": {
+        "type": "string",
+        "values": [
+          "default",
+          "mossy",
+          "cracked",
+          "chiseled",
+          "smooth"
+        ]
+      }
+    },
+    "minecraft:tuff": {},
+    "minecraft:water": {
+      "liquid_depth": {
+        "type": "int",
+        "values": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ]
+      }
+    },
+    "minecraft:white_concrete": {},
+    "minecraft:white_stained_glass": {},
+    "minecraft:white_terracotta": {},
+    "minecraft:white_wool": {},
+    "minecraft:yellow_concrete": {},
+    "minecraft:yellow_terracotta": {},
+    "minecraft:yellow_wool": {}
+  }
+}

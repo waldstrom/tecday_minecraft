@@ -21,7 +21,8 @@ from .catalog import CatalogError, _request, validate_official_url
 CHUNK = 1024 * 1024
 MAX_ARCHIVE_FILES = 200_000
 MAX_UNPACKED_BYTES = 150 * 1024 ** 3
-PATH_KEYS = ("dem", "buildings", "landcover", "roads", "railways", "water", "trees", "structures")
+PATH_KEYS = ("dem", "orthophoto", "surface", "bathymetry", "vegetation", "forest_mix", "habitat", "buildings", "tlm", "landcover",
+             "roads", "railways", "water", "trees", "structures")
 
 
 class DownloadCancelled(RuntimeError):
@@ -300,14 +301,26 @@ def classify_paths(paths: list[Path], dataset: str | None = None) -> dict[str, l
         gdb = next((p for p in [path, *path.parents] if p.suffix.lower() == ".gdb"), None)
         if gdb:
             candidates.add(gdb)
-        elif path.suffix.lower() in (".tif", ".tiff", ".gpkg", ".shp", ".geojson", ".dxf", ".gml", ".cityjson", ".json"):
+        elif path.suffix.lower() in (".tif", ".tiff", ".asc", ".ascii", ".gpkg", ".shp", ".geojson", ".dxf", ".gml", ".cityjson", ".json"):
             if not path.name.startswith("."):
                 candidates.add(path)
     for path in sorted(candidates):
         name = path.name.lower()
         suffix = path.suffix.lower()
-        if suffix in (".tif", ".tiff"):
-            keys = ["dem"]
+        if suffix in (".tif", ".tiff", ".asc", ".ascii"):
+            # RGB imagery and surface heights must never become ground elevation.
+            if dataset in ("dem", "orthophoto", "surface", "bathymetry", "vegetation", "forest_mix", "habitat"):
+                keys = [dataset]
+            elif "swissimage" in name or "orthophoto" in name:
+                keys = ["orthophoto"]
+            elif "swisssurface3d" in name:
+                keys = ["surface"]
+            elif "swissbathy" in name:
+                keys = ["bathymetry"]
+            elif any(v in name for v in ("chm", "vegetation", "vegetationshoehe")):
+                keys = ["vegetation"]
+            else:
+                keys = ["dem"]
         elif dataset == "buildings" or "swissbuildings" in name or suffix in (".dxf", ".gml", ".cityjson"):
             keys = ["buildings"]
         elif suffix in (".gpkg", ".gdb"):
@@ -315,6 +328,8 @@ def classify_paths(paths: list[Path], dataset: str | None = None) -> dict[str, l
             keys = ["landcover", "roads", "railways", "water", "trees", "structures"]
             if dataset != "tlm":
                 keys.append("buildings")
+            else:
+                keys.append("tlm")
         elif "bodenbedeckung" in name:
             keys = ["landcover"]
         elif "strasse" in name or "road" in name:
@@ -353,13 +368,26 @@ def download_assets(assets: list[dict], destination: Path, progress=lambda p, m:
     destination = Path(destination).resolve()
     destination.mkdir(parents=True, exist_ok=True)
     paths: dict[str, list[str]] = {key: [] for key in PATH_KEYS}
-    files = []
+    # A later imagery-only download must retain receipts for existing terrain
+    # and building files, including their licensing and acquisition metadata.
+    manifest_path = destination / "download-manifest.json"
+    previous_files = []
+    manifest_paths = {key: [] for key in PATH_KEYS}
+    if manifest_path.exists():
+        try:
+            previous = json.loads(manifest_path.read_text(encoding="utf-8"))
+            previous_files = previous.get("files", [])
+            for key in PATH_KEYS:
+                manifest_paths[key] = list(previous.get("paths", {}).get(key, []))
+        except (OSError, ValueError, AttributeError):
+            pass
+    files = [f for f in previous_files if isinstance(f, dict) and f.get("url")]
     warnings = []
     count = len(assets)
     for index, asset in enumerate(assets):
         _check_cancel(cancelled)
         dataset = asset.get("dataset")
-        if dataset not in ("dem", "buildings", "tlm"):
+        if dataset not in ("dem", "orthophoto", "buildings", "tlm", "surface", "bathymetry", "vegetation", "forest_mix", "habitat"):
             raise CatalogError("Unbekannter Datensatz im Downloadauftrag.")
         directory = destination / dataset
         size = _get_int(asset.get("size_bytes"))
@@ -367,7 +395,34 @@ def download_assets(assets: list[dict], destination: Path, progress=lambda p, m:
             raise CatalogError("Nicht genügend freier Speicher für die ausgewählte Datei.")
         def file_progress(fraction, message):
             progress(100 * (index + fraction * 0.9) / count, message)
-        archive, receipt = _download_one(asset, directory, file_progress, cancelled)
+        if asset.get("download_mode") in ("cog_window", "feature_window"):
+            if dataset not in ("vegetation", "forest_mix", "habitat"):
+                raise CatalogError("Unzulässiger Ausschnitt-Download.")
+            from .vegetation import download_vegetation_window, download_forest_mix_window
+            if dataset == "habitat":
+                from .habitat import download_habitat_window
+                reader = download_habitat_window
+            else:
+                reader = download_vegetation_window if dataset == "vegetation" else download_forest_mix_window
+            window_key = hashlib.sha256(json.dumps({"url": asset["url"],
+                "bbox": asset["bbox_lv95"], "resolution": asset["resolution"]}, sort_keys=True).encode()).hexdigest()[:16]
+            directory.mkdir(parents=True, exist_ok=True)
+            try:
+                window_result = reader(asset, directory / f"{dataset}-{window_key}.tif",
+                    progress=lambda p, m: file_progress(float(p) / 100, m), cancelled=cancelled)
+            except (InterruptedError, DownloadCancelled):
+                raise
+            except Exception as exc:
+                message = f"Optionale Quelle {dataset} konnte nicht geladen werden: {exc}"
+                warnings.append(message)
+                progress(100 * (index + 1) / count, message)
+                _atomic_json(manifest_path, {"files": files, "paths": manifest_paths,
+                    "warnings": warnings, "updated_at": datetime.now(timezone.utc).isoformat()})
+                continue
+            archive, receipt = Path(window_result["path"]), window_result["receipt"]
+            warnings.extend(receipt.get("warnings", []))
+        else:
+            archive, receipt = _download_one(asset, directory, file_progress, cancelled)
         if archive.suffix.lower() == ".zip":
             progress(100 * (index + 0.92) / count, f"Entpacke {asset.get('filename', archive.name)} …")
             # Keep the extraction root short for ordinary Windows installations.
@@ -383,9 +438,14 @@ def download_assets(assets: list[dict], destination: Path, progress=lambda p, m:
             for value in values:
                 if value not in paths[key]:
                     paths[key].append(value)
+                if value not in manifest_paths[key]:
+                    manifest_paths[key].append(value)
+        receipt["usable_paths"] = classified
+        files = [f for f in files if (f.get("url"), f.get("extracted_bbox_lv95")) !=
+                 (receipt["url"], receipt.get("extracted_bbox_lv95"))]
         files.append(receipt)
         # Persist after every completed file; an interrupted run remains auditable.
-        _atomic_json(destination / "download-manifest.json", {"files": files, "paths": paths,
+        _atomic_json(destination / "download-manifest.json", {"files": files, "paths": manifest_paths,
             "warnings": warnings, "updated_at": datetime.now(timezone.utc).isoformat()})
         progress(100 * (index + 1) / count, f"{index + 1}/{count} Dateien bereit")
     return {"paths": paths, "files": files, "warnings": warnings,
