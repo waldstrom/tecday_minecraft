@@ -10,8 +10,8 @@
     },
     {
       "path": ".github/workflows/tests.yml",
-      "sha256": "9a81f40cbe7de82c6455415e3646e1cb9eb10d1e757a366cd83cc79c194cbde1",
-      "bytes": 1907
+      "sha256": "1875ea1b014a2e3c1a9241515c96de6acb3fb0795d4f60fb17ab54476315244d",
+      "bytes": 1716
     },
     {
       "path": ".gitignore",
