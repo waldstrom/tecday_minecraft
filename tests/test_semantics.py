@@ -69,3 +69,22 @@ def test_imported_inventories_have_effects_but_do_not_become_lakes():
     assert wetland.material == "minecraft:mud"
     assert wetland.priority < classify("TLM_BODENBEDECKUNG", 10).priority
     assert stop.category == "points" and stop.height_m == 2
+
+
+def test_qualified_tlm_road_layer_reaches_semantic_vector_reader(tmp_path):
+    import geopandas as gpd
+    from shapely.geometry import LineString
+    from geocraft.processing import _matches_layer, _vector_features
+
+    layer = "swisstlm3d.TLM_STRASSE"
+    bounds = [2630000, 1267000, 2630064, 1267064]
+    path = tmp_path / "qualified_tlm.gpkg"
+    gpd.GeoDataFrame({"OBJEKTART": [9], "KUNSTBAUTE": [1000]},
+                     geometry=[LineString([(2630004, 1267004), (2630056, 1267056)])],
+                     crs=2056).to_file(path, layer=layer, driver="GPKG")
+    assert _matches_layer(layer, "semantics")
+    features = list(_vector_features([path], "semantics", bounds, [], lambda: False, [path]))
+    assert len(features) == 1
+    assert features[0]["layer"] == layer
+    # A tunnel must be skipped instead of being painted on the ground as a road.
+    assert classify_feature(features[0]["layer"], features[0]["properties"]).skip

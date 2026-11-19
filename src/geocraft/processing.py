@@ -61,8 +61,8 @@ def _normal(value) -> str:
 def _matches_layer(name, category):
     value = _normal(name)
     if category == "semantics":
-        from .semantics import TLM_LAYER_NAMES
-        return any(value == _normal(layer) or value.endswith("_" + _normal(layer)) for layer in TLM_LAYER_NAMES)
+        from .semantics import layer_name
+        return layer_name(name) is not None
     if "tlm_" in value:
         if category == "roads":
             return bool(re.search(r"(?:^|_)strasse(?:_|$)", value))

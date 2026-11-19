@@ -80,8 +80,8 @@
     },
     {
       "path": "docs/VALIDATION.md",
-      "sha256": "4f965a75d90c317f638a03a83588a92e21809c5301c19bc93488b09bbe8a89bf",
-      "bytes": 8774
+      "sha256": "278940409c479bba9349d9c971b9d96fb410886f14fc980bb7410c476864cfb0",
+      "bytes": 8859
     },
     {
       "path": "docs/images/mohlin-output.png",
@@ -230,8 +230,8 @@
     },
     {
       "path": "src/geocraft/processing.py",
-      "sha256": "9a2d88ae852fab59ea351e2c8e3c60a63db62be6601b479a4ecb19ea222176c1",
-      "bytes": 85192
+      "sha256": "14ebb868997bd6b32b9fd62305cd2c3c46394140dc95f22c973fcbe044b523ef",
+      "bytes": 85118
     },
     {
       "path": "src/geocraft/project_maps.py",
@@ -355,8 +355,8 @@
     },
     {
       "path": "tests/test_semantics.py",
-      "sha256": "6570e43fd7ece5bcfcaca7a194838b16a48647cf72db7c9ae38e8fc0c4fd3f79",
-      "bytes": 3642
+      "sha256": "0f7a8a5b4deeb697ed89d48322d90d73f3f6e8920c98f21e9a282e12a5549ea4",
+      "bytes": 4588
     },
     {
       "path": "tests/test_server.py",
