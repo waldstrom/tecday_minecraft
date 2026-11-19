@@ -12,8 +12,8 @@ unterscheidet ausgeführte Prüfungen von offenen Prüfungen auf dem Schulgerät
     node --check src/geocraft/web/app.js
     node tests/frontend_geometry.cjs
 
-**GitHub Actions erfolgreich:** Ubuntu mit 188 bestandenen Python-Tests;
-Windows mit 185 bestandenen und drei übersprungenen Tests (der unabhängige
+**GitHub Actions erfolgreich:** Ubuntu mit 190 bestandenen Python-Tests;
+Windows mit 187 bestandenen und drei übersprungenen Tests (der unabhängige
 native LevelDB-Prüfer wird nur unter Linux installiert). JavaScript-Syntax,
 WebGIS-Interaktionen, GIS-Diagnose und Windows-PowerShell-Syntax wurden in
 beiden passenden CI-Jobs erfolgreich geprüft. Keine Prüfung schlug fehl.
@@ -152,12 +152,14 @@ ursprünglichen Workbench nicht bestätigt.
 
 ## GitHub-CI
 
-Die [Prüfung für PR #1](https://github.com/waldstrom/tecday_minecraft/actions/runs/44555303876)
+Die [Prüfung für PR #1](https://github.com/waldstrom/tecday_minecraft/actions/workflows/tests.yml)
 ist unter Ubuntu und Windows erfolgreich gelaufen. Sie kontrolliert GIS,
 Python-Tests, WebGIS-Geometrie und PowerShell-Syntax unter Windows; Ubuntu
 installiert zusätzlich den unabhängigen nativen LevelDB-Prüfer.
 
-Nach dem Review wurden drei Regressionen aufgenommen: Aufnahmejahrprüfung
+Nach dem Review wurden fünf Regressionen aufgenommen: Aufnahmejahrprüfung
 beim Wiederverwenden von SWISSIMAGE, kategorisches Resampling der
-TypoCH-Lebensraumkarte und Welt-Export trotz übersprungener thematischer
-Vektorabfragen außerhalb des 4096-m-Limits.
+TypoCH-Lebensraumkarte, Welt-Export trotz übersprungener thematischer
+Vektorabfragen außerhalb des 4096-m-Limits, erneute Gebäudekachel-Suche bei
+unvollständiger Abdeckung und erneute AOI-Rasterabfragen bei höherer
+Zielauflösung.

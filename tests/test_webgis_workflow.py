@@ -350,4 +350,85 @@ def test_wide_workflow_skips_optional_semantic_query_and_exports_both_worlds(
     saved = client.get(endpoint).json()
     assert saved["semantic_data"]["path"] is None
     assert saved["semantic_data"]["skipped"] is True
-    assert any("4096 m" in warning for warning in saved["semantic_data"]["warnings"])
+    assert any("4096 m" in warning for warning in saved["semantic_data"]["warnings"]) 
+
+
+def test_downloaded_building_tiles_must_cover_new_aoi(client, tmp_path, monkeypatch):
+    from pyproj import Transformer
+
+    building = tmp_path / "tile_buildings.gpkg"
+    gpd.GeoDataFrame({"height": [12]}, geometry=[box(*BBOX)], crs=2056).to_file(
+        building, layer="buildings", driver="GPKG")
+    manifest = tmp_path / "download-manifest.json"
+    wgs84 = Transformer.from_crs(2056, 4326, always_xy=True).transform_bounds(*BBOX)
+    manifest.write_text(json.dumps({"files": [{
+        "dataset": "buildings", "scope": "tile", "local_path": str(tmp_path / "tile.gdb.zip"),
+        "bbox_wgs84": list(wgs84), "usable_paths": {"buildings": [str(building)]}
+    }]}), encoding="utf-8")
+    current = project(client, datasets=["buildings"])
+    current = attach(client, current["id"], buildings=[building])
+    current["download_manifest"] = str(manifest)
+    client.app.state.store.put("projects", current)
+    endpoint = f"/api/projects/{current['id']}"
+    discoveries = []
+
+    def discover(bounds, datasets, resolution, **options):
+        discoveries.append(datasets)
+        return {"assets": [{"id": "new-buildings", "dataset": "buildings"}],
+                "warnings": [], "datasets": datasets, "dataset_status": {}}
+
+    monkeypatch.setattr("geocraft.catalog.build_download_plan", discover)
+    covered = client.post(endpoint + "/plan", json={}).json()
+    assert covered["local_sources"]["buildings"] == [str(building.resolve())]
+    assert discoveries == []
+
+    moved = [BBOX[0] + 128, BBOX[1], BBOX[2] + 128, BBOX[3]]
+    changed = client.patch(endpoint, json={"bbox_lv95": moved})
+    assert changed.status_code == 200, changed.text
+    missing = client.post(endpoint + "/plan", json={}).json()
+    assert discoveries == [["buildings"]]
+    assert "buildings" not in missing["local_sources"]
+    assert missing["assets"][0]["id"] == "new-buildings"
+
+
+def test_generated_aoi_rasters_replan_when_project_resolution_gets_finer(
+        client, tmp_path, monkeypatch):
+    categories = ("vegetation", "forest_mix", "habitat")
+    paths = {}
+    for category in categories:
+        path = tmp_path / f"{category}.tif"
+        with rasterio.open(path, "w", driver="GTiff", count=1, dtype="float32",
+                           width=4, height=4, crs="EPSG:2056",
+                           transform=from_origin(BBOX[0], BBOX[3], 16, 16)) as dst:
+            dst.write(np.full((4, 4), 15, dtype="float32"), 1)
+        path.with_name(path.name + ".asset.json").write_text(json.dumps({
+            "dataset": category,
+            "scope": "aoi",
+            "download_mode": "feature_window" if category == "habitat" else "cog_window",
+            "resolution_m": 16,
+        }), encoding="utf-8")
+        paths[category] = [path]
+
+    current = project(client, resolution=16, datasets=list(categories))
+    current = attach(client, current["id"], **paths)
+    endpoint = f"/api/projects/{current['id']}"
+    discoveries = []
+
+    def discover(bounds, datasets, resolution, **options):
+        discoveries.append((datasets, resolution))
+        return {"assets": [{"id": f"new-{dataset}", "dataset": dataset} for dataset in datasets],
+                "warnings": [], "datasets": datasets, "dataset_status": {}}
+
+    monkeypatch.setattr("geocraft.catalog.build_download_plan", discover)
+    coarse = client.post(endpoint + "/plan", json={}).json()
+    assert set(coarse["local_sources"]) == set(categories)
+    assert discoveries == []
+
+    changed = client.patch(endpoint, json={"resolution": 2})
+    assert changed.status_code == 200, changed.text
+    detailed = client.post(endpoint + "/plan", json={}).json()
+    assert discoveries == [(list(categories), 2)]
+    assert not (set(categories) & set(detailed["local_sources"]))
+    assert {asset["id"] for asset in detailed["assets"]} == {
+        f"new-{category}" for category in categories
+    }

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from pathlib import Path
 
 
@@ -21,15 +22,58 @@ def semantic_extent_warning(project: dict) -> str | None:
     )
 
 
+def _source_receipt(path: str, receipts: dict) -> dict:
+    """Find a download receipt for an extracted member or a window raster."""
+    if path in receipts:
+        return receipts[path]
+    candidate = Path(path)
+    sidecar = candidate.with_name(candidate.name + ".asset.json")
+    try:
+        if sidecar.stat().st_size <= 1024 * 1024:
+            record = json.loads(sidecar.read_text(encoding="utf-8"))
+            return record if isinstance(record, dict) else {}
+    except (OSError, ValueError, TypeError):
+        pass
+    return {}
+
+
+def _building_tile_footprint(receipt: dict):
+    """Return a catalogued building tile's LV95 extent, if known."""
+    from shapely.geometry import box
+    bounds = receipt.get("extracted_bbox_lv95") or receipt.get("bbox_lv95")
+    if bounds is None and receipt.get("bbox_wgs84") is not None:
+        from pyproj import Transformer
+        wgs84 = receipt["bbox_wgs84"]
+        if not isinstance(wgs84, (list, tuple)) or len(wgs84) != 4:
+            return None
+        try:
+            bounds = Transformer.from_crs(4326, 2056, always_xy=True).transform_bounds(
+                *map(float, wgs84), densify_pts=21)
+        except (ValueError, TypeError):
+            return None
+    if not isinstance(bounds, (list, tuple)) or len(bounds) != 4:
+        return None
+    try:
+        x0, y0, x1, y1 = map(float, bounds)
+    except (TypeError, ValueError):
+        return None
+    if not all(math.isfinite(v) for v in (x0, y0, x1, y1)) or x1 <= x0 or y1 <= y0:
+        return None
+    return box(x0, y0, x1, y1)
+
+
 def reusable_sources(project: dict) -> dict[str, list[str]]:
     """References stay in place. They are neither copied nor downloaded again."""
     result = {}
+    receipts = {}
+    if set(project.get("datasets", [])) & {"orthophoto", "buildings", "vegetation", "forest_mix", "habitat"}:
+        from .orthophoto import read_receipts
+        receipts = read_receipts(project.get("download_manifest"))
     for dataset in project.get("datasets", []):
         candidates = project.get("paths", {}).get(dataset, [])
         valid = [str(Path(p).resolve()) for p in candidates if Path(p).exists()]
         if valid and dataset == "orthophoto" and project.get("orthophoto_year") is not None:
-            from .orthophoto import read_receipts, source_record
-            receipts = read_receipts(project.get("download_manifest"))
+            from .orthophoto import source_record
             cutoff = int(project["orthophoto_year"])
             # Undated inputs can still be sampled as fallback by the processor,
             # but cannot certify coverage for a requested historical year.
@@ -38,6 +82,23 @@ def reusable_sources(project: dict) -> dict[str, list[str]]:
                 if (year := source_record(Path(path), receipts)["acquisition_year"]) is not None
                 and year <= cutoff
             ]
+        if valid and dataset in ("vegetation", "forest_mix", "habitat"):
+            # Generated AOI windows are already resampled/rasterized at their
+            # original grid size. A finer project needs a fresh window query.
+            requested_resolution = float(project.get("resolution", 0))
+            eligible = []
+            for path in valid:
+                receipt = _source_receipt(path, receipts)
+                if (receipt.get("dataset") == dataset
+                        and receipt.get("download_mode") in ("cog_window", "feature_window")):
+                    try:
+                        source_resolution = float(receipt.get("resolution_m", receipt.get("resolution")))
+                    except (ValueError, TypeError):
+                        continue
+                    if not math.isfinite(source_resolution) or source_resolution > requested_resolution + 1e-9:
+                        continue
+                eligible.append(path)
+            valid = eligible
         if valid and dataset in ("dem", "orthophoto", "surface", "bathymetry", "vegetation", "forest_mix", "habitat"):
             try:
                 import rasterio
@@ -56,6 +117,24 @@ def reusable_sources(project: dict) -> dict[str, list[str]]:
                 # Let the processor report a broken explicit input precisely.
                 # Do not silently replace it with an unrequested download.
                 pass
+        if valid and dataset == "buildings":
+            from shapely.geometry import box
+            from shapely.ops import unary_union
+            tiles = []
+            has_downloaded_tiles = False
+            for path in valid:
+                receipt = _source_receipt(path, receipts)
+                if receipt.get("dataset") != "buildings":
+                    continue  # A manually supplied file has no known tile scope.
+                has_downloaded_tiles = True
+                footprint = _building_tile_footprint(receipt)
+                if footprint is None:
+                    tiles = []
+                    break
+                tiles.append(footprint)
+            if has_downloaded_tiles and (
+                    not tiles or not unary_union(tiles).buffer(.01).covers(box(*project["bbox_lv95"]))):
+                valid = []
         if valid:
             result[dataset] = valid
     # A referenced TLM is also useful when the checkbox is off: existing files

@@ -80,8 +80,8 @@
     },
     {
       "path": "docs/VALIDATION.md",
-      "sha256": "181854e82b838fdf906a33624f7cdffe06c08d9c1d2b1efeda9356319961ffd7",
-      "bytes": 8653
+      "sha256": "4f965a75d90c317f638a03a83588a92e21809c5301c19bc93488b09bbe8a89bf",
+      "bytes": 8774
     },
     {
       "path": "docs/images/mohlin-output.png",
@@ -285,8 +285,8 @@
     },
     {
       "path": "src/geocraft/workflow.py",
-      "sha256": "a111d03651423483345222fd84b3432ab3c919f8954711c310585184fd7b650d",
-      "bytes": 8242
+      "sha256": "8ec99c4a028f5509ad76eb569c3e6cc054c0d1d7134cfefab3103a3faeba9e13",
+      "bytes": 11803
     },
     {
       "path": "tests/fixtures/bedrock_1_20_50_schema.json",
@@ -375,8 +375,8 @@
     },
     {
       "path": "tests/test_webgis_workflow.py",
-      "sha256": "7cdb9e0f1f17a13545e7ca05afc7079679ad79d8e4381adbe5b0422a5007736d",
-      "bytes": 17521
+      "sha256": "4a42f2675a6d6a6cda9a1e256d90d52704e58375b82b369fb78f736efd7c2081",
+      "bytes": 21385
     }
   ]
 }
