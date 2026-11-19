@@ -42,7 +42,8 @@ def infer_building(area_m2: float, height_m: float, label: str = "") -> Building
 
 
 def decorate_footprint(extras, window, ground_y, roof_y, grammar: BuildingGrammar,
-                       *, interiors=True, seed=7139, terrain_depth=0):
+                       *, interiors=True, seed=7139, terrain_depth=0,
+                       mapped_layout=(), bounds=None, resolution=1):
     """Add bays, doors, cornices and optionally furnish walkable interiors.
 
     window is the tight (rows, cols, mask) window of an exterior polygon.
@@ -75,6 +76,31 @@ def decorate_footprint(extras, window, ground_y, roof_y, grammar: BuildingGramma
     doorway = min(south_cells, key=lambda p: abs(p[1] - mask.shape[1] // 2))
     floors = list(range(int(ground_y), int(roof_y) - 2, grammar.floor_height))
     windows = rooms = stairs = cellars = 0
+    for r, c in indices:
+        ix, iz = cs.start + int(c), rs.start + int(r)
+        x, z = extras.x0 + ix, extras.z0 + iz
+        if (r, c) == doorway:
+            for y in (ground_y + 1, ground_y + 2):
+                extras.set(x, y, z, AIR)
+            extras.set(x, ground_y, z, SPRUCE_PLANKS)
+            extras.set(x, ground_y + 3, z, grammar.trim)
+            continue
+        # Cornice and vertical bands keep large claddings visually articulated.
+        if (ix + iz + seed) % max(3, grammar.span * 2) == 0:
+            for y in range(ground_y + 1, roof_y - 1):
+                extras.set(x, y, z, grammar.trim)
+        else:
+            for level in floors:
+                if level + 2 >= roof_y - 1:
+                    continue
+                if (ix * 3 + iz + seed) % grammar.span not in (0, 1):
+                    continue
+                for dy in range(2, 4 if grammar.archetype != "chalet" else 3):
+                    if level + dy < roof_y - 1:
+                        extras.set(x, level + dy, z, GLASS)
+                        windows += 1
+                if level + 4 < roof_y:
+                    extras.set(x, level + 4, z, grammar.trim)
     if create_rooms:
         inside_r, inside_c = np.nonzero(interior)
         for level in floors:
@@ -103,6 +129,12 @@ def decorate_footprint(extras, window, ground_y, roof_y, grammar: BuildingGramma
                 extras.set(x, level + 1, z, BOOKSHELF)
                 extras.set(x + 1, level + 1, z, SPRUCE_PLANKS)
                 extras.set(x, min(roof_y - 1, level + grammar.floor_height - 1), z, GLOWSTONE)
+    mapped_counts = {}
+    if interiors and mapped_layout:
+        from .passages import apply_plan
+        mapped_counts = apply_plan(mapped_layout, window, ground_y, roof_y, extras,
+                                   bounds, resolution, grammar.floor_height)
+    if create_rooms:
         # Actual full-block stairs make the upper floors reachable in Survival
         # without relying on unsupported block entities or command blocks.
         for r in range(1, max(1, mask.shape[0] - grammar.floor_height)):
@@ -146,33 +178,8 @@ def decorate_footprint(extras, window, ground_y, roof_y, grammar: BuildingGramma
                 extras.set(x, ground_y - 6, z, AMETHYST)
                 extras.set(x, ground_y - 1, z, SEA_LANTERN)
                 cellars = 1
-    for r, c in indices:
-        ix, iz = cs.start + int(c), rs.start + int(r)
-        x, z = extras.x0 + ix, extras.z0 + iz
-        if (r, c) == doorway:
-            for y in (ground_y + 1, ground_y + 2):
-                extras.set(x, y, z, AIR)
-            extras.set(x, ground_y, z, SPRUCE_PLANKS)
-            extras.set(x, ground_y + 3, z, grammar.trim)
-            continue
-        # Cornice and vertical bands keep large claddings visually articulated.
-        if (ix + iz + seed) % max(3, grammar.span * 2) == 0:
-            for y in range(ground_y + 1, roof_y - 1):
-                extras.set(x, y, z, grammar.trim)
-        else:
-            for level in floors:
-                if level + 2 >= roof_y - 1:
-                    continue
-                if (ix * 3 + iz + seed) % grammar.span not in (0, 1):
-                    continue
-                for dy in range(2, 4 if grammar.archetype != "chalet" else 3):
-                    if level + dy < roof_y - 1:
-                        extras.set(x, level + dy, z, GLASS)
-                        windows += 1
-                if level + 4 < roof_y:
-                    extras.set(x, level + 4, z, grammar.trim)
     return {"windows": windows, "rooms": rooms, "doors": 1,
-            "stairs": stairs, "cellars": cellars}
+            "stairs": stairs, "cellars": cellars, **mapped_counts}
 
 
 def decorate_vertical_wall(extras, polygon, bounds, resolution, zref, base_y,

@@ -1,5 +1,13 @@
 # Prüfstand der ausgelieferten Version
 
+## KKL Luzern und Höhenprüfung in 1.3.2
+
+Das gemeldete Gebiet reicht in LV95 von (2665527,8; 1210952,7) bis (2666551,8; 1211976,7). Zwei lokal verknüpfte Olten-FileGDBs ohne Downloadnachweis reproduzierten den Fehler. Die frühere Planung meldete beide als wiederverwendbar. Die korrigierte Planung fordert für dieses Gebiet die offizielle Kachel 1150-41 an.
+
+Die GDAL-Python-Bindings und der GDAL-C-Leser fanden im Ausschnitt jeweils 1011 Baukörper und 2528 Dachobjekte. Das exportierte KKL (EGID 190093984) wurde auf einem 16-m-Raster innerhalb des Grundrisses kontrolliert. An allen 39 Prüfpunkten entspricht die oberste belegte Blockhöhe der aus den vermessenen Dachflächen berechneten Rasterhöhe. Die Dächer liegen dort 21 bis 25 Blöcke über dem Gelände. Java und Bedrock enthalten an den geprüften Positionen das jeweilige Dachmaterial.
+
+Regressionstests prüfen kartierte Obergeschosse einschließlich Treppen und Kopffreiheit für Häuser, Werkstätten und Kapellen. Ein Tal mit tiefem Flussbett und Tunnel löst eine erneute Höhenanpassung aus. In den gespeicherten Chunks bleibt jede geprüfte Tunnelspalte unter dem Fluss durchgängig begehbar.
+
 ## Gewässerprüfung in 1.3.1
 
 Olten, derselbe 4096 × 4096 m große Ausschnitt bei 1 m pro Block. Die Schweizer Overpass-Abfrage lieferte 274 Geometrien einschließlich der Aare-Ufer und ihrer Inseln. Die Anzahl der Wasserspalten im Ausschnitt stieg von 52.191 auf 675.077.

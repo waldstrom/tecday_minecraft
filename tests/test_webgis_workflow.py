@@ -458,3 +458,33 @@ def test_reviewed_empty_asset_selection_does_not_download_optional_sources(
     assert finished["status"] == "completed", finished.get("error")
     assert Path(finished["result"]["world_zip"]).is_file()
     assert Path(finished["result"]["world_mcworld"]).is_file()
+
+
+def test_legacy_building_files_need_local_geometry_to_skip_download(client, tmp_path, monkeypatch):
+    from geocraft.workflow import plan_project
+    from geocraft.store import Store
+
+    # Same two-file, missing-receipt case as moving an existing project to Luzern.
+    files = []
+    for i in range(2):
+        f = tmp_path / f"old-{i}.gpkg"
+        gpd.GeoDataFrame({"height": [12]}, geometry=[box(2600000+i, 1200000, 2600032, 1200032)],
+                         crs=2056).to_file(f, layer="buildings", driver="GPKG")
+        files.append(f)
+    current = project(client, datasets=["buildings"])
+    current = attach(client, current["id"], buildings=files)
+    current["plan"] = {"local_sources": {"buildings": list(map(str, files))}, "assets": []}
+    store = client.app.state.store
+    store.put("projects", current)
+    assert Store(store.root).get("projects", current["id"])["plan"] is None
+    monkeypatch.setattr("geocraft.catalog.build_download_plan", lambda *a, **k: {
+        "assets": [{"id":"new-tile","dataset":"buildings"}], "warnings":[]})
+    plan = plan_project(current)
+    assert "buildings" not in plan["local_sources"]
+    assert plan["assets"][0]["id"]=="new-tile" and "Gebäudedateien" in plan["warnings"][0]
+    f = tmp_path / "site.gpkg"
+    gpd.GeoDataFrame({"height": [21]}, geometry=[box(*BBOX)], crs=2056).to_file(f, layer="buildings", driver="GPKG")
+    current["paths"]["buildings"].append(str(f))
+    valid = plan_project(current)
+    assert valid["assets"] == [] and valid["local_sources"]["buildings"] == [str(f)]
+    assert valid["building_coverage_checked"]

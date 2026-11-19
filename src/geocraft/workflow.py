@@ -62,6 +62,42 @@ def _building_tile_footprint(receipt: dict):
     return box(x0, y0, x1, y1)
 
 
+def _reusable_buildings(project, paths, receipts):
+    """Check both the tile footprint and real building geometry at the requested location."""
+    from contextlib import closing
+    from shapely.geometry import box
+    from shapely.ops import unary_union
+    from .processing import _vector_features
+
+    bounds = project["bbox_lv95"]
+    aoi = box(*bounds)
+    tiles, matching = [], []
+    has_tile, unverified_tile = False, False
+    for path in paths:
+        receipt = _source_receipt(path, receipts)
+        official = receipt.get("dataset") == "buildings"
+        footprint = _building_tile_footprint(receipt) if official else None
+        if footprint is not None and not footprint.intersects(aoi):
+            continue
+        if official:
+            has_tile = True
+            if footprint is None:
+                unverified_tile = True
+            else:
+                tiles.append(footprint)
+        # An old project or a manual reference may have no surviving receipt.
+        # Query its spatial index rather than counting an existing path as coverage.
+        with closing(_vector_features([path], "buildings", bounds, [], None,
+                                      project.get("paths", {}).get("tlm", []),
+                                      overview=True, footprints_only=True)) as features:
+            if any(f["geometry"].geom_type in ("Polygon", "MultiPolygon", "GeometryCollection")
+                   and not f["geometry"].is_empty for f in features):
+                matching.append(path)
+    if has_tile and (unverified_tile or not tiles or not unary_union(tiles).buffer(.01).covers(aoi)):
+        return []
+    return matching
+
+
 def reusable_sources(project: dict) -> dict[str, list[str]]:
     """References stay in place. They are neither copied nor downloaded again."""
     result = {}
@@ -118,23 +154,7 @@ def reusable_sources(project: dict) -> dict[str, list[str]]:
                 # Do not silently replace it with an unrequested download.
                 pass
         if valid and dataset == "buildings":
-            from shapely.geometry import box
-            from shapely.ops import unary_union
-            tiles = []
-            has_downloaded_tiles = False
-            for path in valid:
-                receipt = _source_receipt(path, receipts)
-                if receipt.get("dataset") != "buildings":
-                    continue  # A manually supplied file has no known tile scope.
-                has_downloaded_tiles = True
-                footprint = _building_tile_footprint(receipt)
-                if footprint is None:
-                    tiles = []
-                    break
-                tiles.append(footprint)
-            if has_downloaded_tiles and (
-                    not tiles or not unary_union(tiles).buffer(.01).covers(box(*project["bbox_lv95"]))):
-                valid = []
+            valid = _reusable_buildings(project, valid, receipts)
         if valid:
             result[dataset] = valid
     # A referenced TLM is also useful when the checkbox is off: existing files
@@ -160,6 +180,11 @@ def plan_project(project: dict, *, reuse_local=True) -> dict:
     if warning:
         plan.setdefault("warnings", []).append(warning)
     plan["local_sources"] = reused
+    if "buildings" in reused:
+        plan["building_coverage_checked"] = True
+    elif reuse_local and "buildings" in datasets and project.get("paths", {}).get("buildings"):
+        plan.setdefault("warnings", []).insert(0, "Die verknüpften Gebäudedateien liefern keine "
+            "bestätigte Abdeckung für diesen Ausschnitt. Der Datenplan sucht passende swissBUILDINGS3D-Kacheln.")
     plan.setdefault("dataset_status", {}).update({
         key: {"status": "local", "asset_count": 0, "path_count": len(paths)}
         for key, paths in reused.items()
@@ -172,8 +197,8 @@ def workflow_assets(project: dict, options: dict, progress) -> tuple[dict, list[
     """Create a fresh plan unless the user selected exact reviewed asset IDs."""
     progress(1, "Vorhandene Dateien prüfen und Datenplan erstellen")
     selected_ids = options.get("asset_ids", [])
-    reused = reusable_sources(project) if options.get("reuse_local", True) else {}
     if "asset_ids" in options:
+        reused = reusable_sources(project) if options.get("reuse_local", True) else {}
         # An explicitly reviewed empty list means "download nothing".
         # Missing asset_ids means automatic planning.
         plan = project.get("plan") or {}
@@ -183,6 +208,7 @@ def workflow_assets(project: dict, options: dict, progress) -> tuple[dict, list[
         assets = [by_id[key] for key in dict.fromkeys(selected_ids)]
     else:
         plan = plan_project(project, reuse_local=options.get("reuse_local", True))
+        reused = plan["local_sources"]
         assets = plan.get("assets", [])
     assets = [a for a in assets if a.get("dataset") not in reused]
     omitted = [a for a in assets if a.get("requires_confirmation")

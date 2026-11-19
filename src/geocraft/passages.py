@@ -12,7 +12,6 @@ from .minecraft import (
     COBBLE,
     GRAVEL,
     MIN_Y,
-    MAX_Y,
     RAIL_EW,
     RAIL_NS,
     SPRUCE_PLANKS,
@@ -144,8 +143,7 @@ def draw_tunnels(
                                     int(depths[rr, cc]) if depths is not None else 3
                                 )
                                 floor_y = min(floor_y, bed - clearance - 2)
-                            if MIN_Y + 1 <= floor_y <= MAX_Y - clearance - 1:
-                                cells[rr, cc] = min(cells.get((rr, cc), floor_y), floor_y)
+                            cells[rr, cc] = min(cells.get((rr, cc), floor_y), floor_y)
             if rule.class_name == "rail_tunnel":
                 for i, (row, col) in enumerate(zip(rows, cols)):
                     before, after = max(0, i - 1), min(count - 1, i + 1)
@@ -166,6 +164,11 @@ def draw_tunnels(
                 if cells.get(neighbor, y) > y + 1:
                     cells[neighbor] = y + 1
                     heappush(pending, (y + 1, *neighbor))
+        # A floor at MIN_Y also needs space for its foundation. All other
+        # out-of-world writes are recorded by extras.set for the relief retry.
+        lowest_support = min(cells.values()) - 1
+        if lowest_support < MIN_Y:
+            extras.record_vertical_overflow(lowest_support)
         for (r, c), y in cells.items():
             x, z = extras.x0 + c, extras.z0 + r
             extras.set(
@@ -195,12 +198,11 @@ class IndoorPlans:
         ]
 
 
-def apply_plan(layout, window, ground, roof, extras, bounds, resolution, scale):
+def apply_plan(layout, window, ground, roof, extras, bounds, resolution, storey):
     """Apply surveyed XY features only inside this building's footprint and shell."""
     from .processing import _mask
 
     rs, cs, mask = window
-    storey = max(3, round(3.2 * scale / resolution))
     from scipy.ndimage import binary_erosion
 
     interior = binary_erosion(mask)

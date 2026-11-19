@@ -46,6 +46,9 @@ class Store:
                     selections.append("osm_waterways")
                     project["semantic_data"] = {}
                 project["osm_option_initialized"] = True
+            plan = project.get("plan") or {}
+            if "buildings" in plan.get("local_sources", {}) and not plan.get("building_coverage_checked"):
+                project["plan"] = None
             paths = project.setdefault("paths", {})
             for category in PATH_CATEGORIES:
                 paths.setdefault(category, [])

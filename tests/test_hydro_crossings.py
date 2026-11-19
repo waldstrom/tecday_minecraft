@@ -125,7 +125,7 @@ def test_room_plan_keeps_shell_and_only_carves_matching_storey():
     door = element("indoor_door", Point(9.5, 7.5), level="1")
     skipped = element("indoor_room", box(6, 2, 11, 7), level="6")
     counts = apply_plan([room, door, skipped], (slice(2, 14), slice(2, 14), mask),
-                        20, 32, extras, (0, 0, 16, 16), 1, 1)
+                        20, 32, extras, (0, 0, 16, 16), 1, 3)
     assert counts == {"indoor_room": 1, "indoor_door": 1}
     assert overlay(extras, 2, 8, 24) is None
     assert overlay(extras, 6, 8, 24) == mc.AIR
@@ -167,3 +167,61 @@ def test_overlapping_tiles_use_one_full_element_and_cover_large_aoi(monkeypatch)
     assert len(tiles) == receipt["queries"] == 2 and tiles[0][2] == tiles[1][0]
     assert not warnings and len(features) == 1
     assert shape(features[0]["geometry"]).area == pytest.approx(lake.area, abs=.01)
+
+
+@pytest.mark.parametrize(("label", "area", "height", "spacing"), [
+    ("Haus", 150, 14, 4), ("Werkstatt", 600, 12, 5), ("Kapelle", 150, 19, 6)])
+def test_mapped_upper_rooms_share_floors_and_stair_headroom(label, area, height, spacing):
+    from geocraft.architecture import decorate_footprint, infer_building
+
+    grammar = infer_building(area, height, label)
+    assert grammar.floor_height == spacing
+    extras = mc.VoxelExtras(18, 18)
+    window = (slice(1, 17), slice(1, 17), np.ones((16, 16), dtype=bool))
+    room = element("indoor_room", box(1, 1, 16, 17), level="2")
+    ground = 10
+    counts = decorate_footprint(extras, window, ground, ground + 4 * spacing, grammar,
+                                mapped_layout=[room], bounds=(0, 0, 18, 18), resolution=1)
+    upper = ground + 2 * spacing
+    assert counts["indoor_room"] == 1 and counts["stairs"] >= 2 * spacing
+    assert overlay(extras, 8, 8, upper) == mc.SPRUCE_PLANKS
+    assert overlay(extras, 8, 8, upper + 1) == mc.AIR
+    assert overlay(extras, 8, 8, upper + spacing) == mc.SPRUCE_PLANKS
+    # Two flights arrive and depart on the mapped floor; keep two blocks of headroom.
+    for level in (upper - spacing, upper):
+        for step in range(spacing):
+            y, col, row = level + step + 1, 2, 2 + step
+            assert [overlay(extras, col, row, y + dy) for dy in (0, 1, 2)] == [
+                mc.STONE_BRICKS, mc.AIR, mc.AIR]
+
+
+def test_low_river_tunnel_retries_and_exports_all_floor_columns(tmp_path):
+    import rasterio
+    from rasterio.transform import from_origin
+
+    terrain = tmp_path / "valley.tif"
+    values = np.full((32, 32), 400, dtype="float32")
+    values[:, 29:] = 810
+    with rasterio.open(terrain, "w", driver="GTiff", width=32, height=32, count=1, dtype="float32",
+                       crs="EPSG:2056", transform=from_origin(2630000, 1268032, 1, 1)) as ds:
+        ds.write(values, 1)
+    west, south = 2630000, 1268000
+    features = [element("surface_water", box(west+4, south, west+24, south+32)),
+                element("road_tunnel", LineString([(west+2.5, south+16.5), (west+26.5, south+16.5)]), width=2)]
+    cache = tmp_path / "water.json"
+    cache.write_text(json.dumps({"features": [dict(f, geometry=mapping(f["geometry"])) for f in features]}))
+    steps = []
+    result = process_project(config(paths={"dem":[str(terrain)]}, terrain_depth=40, detail_mode="adventure",
+        semantic_data={"path":str(cache)}), tmp_path/"data", tmp_path/"out", lambda progress, text: steps.append(text))
+    assert any("an die gemessenen Bauwerkshöhen" in s for s in steps)
+    assert result["features"]["road_tunnel"] == 1
+    chunks = {(int(c["xPos"]), int(c["zPos"])): c for f in (Path(result["world_dir"])/"region").glob("*.mca")
+              for c in region_chunks(f)}
+    surface = result["metadata"]["base_y"]
+    for col in range(4,24):
+        x, z = col-16, -1
+        chunk = chunks[x//16, z//16]
+        assert block_at(chunk,x,surface,z) == "minecraft:water"
+        assert any(block_at(chunk,x,y,z)=="minecraft:cobblestone"
+                   and block_at(chunk,x,y+1,z)=="minecraft:air" and block_at(chunk,x,y+2,z)=="minecraft:air"
+                   for y in range(mc.MIN_Y+1, surface))

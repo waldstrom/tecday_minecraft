@@ -989,7 +989,6 @@ def _add_building(feature, extras, elevation, bounds, resolution, zref, base_y, 
     import numpy as np
     from shapely.geometry import Polygon
     from .architecture import infer_building, decorate_footprint, decorate_vertical_wall
-    from .passages import apply_plan
     geometry = feature["geometry"]
     attrs = feature["properties"]
     name = str(_property(attrs, "OBJEKTART", "type", default="")) + " " + feature["layer"]
@@ -1008,12 +1007,9 @@ def _add_building(feature, extras, elevation, bounds, resolution, zref, base_y, 
     explicit_height = _number(attrs, "height", "hoehe", "gebaeudehoehe", "HEIGHT_ROOF")
     solid = bool(feature.get("surface_3d") and len(polygons) > 1)
     def decorate(window, ground_y, roof_y, grammar):
-        use_plan = interior_details and bool(mapped_layout)
-        stats = Counter(decorate_footprint(extras, window, ground_y, roof_y, grammar,
-                        interiors=interior_details, seed=seed, terrain_depth=terrain_depth))
-        if use_plan:
-            stats.update(apply_plan(mapped_layout, window, ground_y, roof_y, extras, bounds, resolution, vertical_scale))
-        return stats
+        return decorate_footprint(extras, window, ground_y, roof_y, grammar,
+                                  interiors=interior_details, seed=seed, terrain_depth=terrain_depth,
+                                  mapped_layout=mapped_layout, bounds=bounds, resolution=resolution)
 
     shared_grammar = None
     if solid and facade_details:
@@ -1915,6 +1911,10 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
                 raise _DetailExtent(below, above)
             raise ValueError(f"Bauwerke oder Vegetation überschreiten den Höhenbereich Y={MIN_Y}…{max_height}. "
                              "Bitte Höhenattribute und Bezugssystem der Eingabedaten prüfen.")
+        if not demo and "buildings" in project.get("datasets", []) and not counts.get("building_triangles"):
+            warnings.insert(0, "Keine 3D-Gebäude im Ausschnitt exportiert. „Daten laden & Welt erzeugen“ "
+                            "prüft die Gebäudekacheln für dieses Gebiet. Für einen Offline-Export eine "
+                            "swissBUILDINGS3D-Datei mit passender Abdeckung verknüpfen.")
         if not demo and not any(counts.get(k, 0) for k in (*categories, "building_roofs")):
             _warn(warnings, "Nur Gelände erzeugt: keine ergänzenden Vektorobjekte im Ausschnitt vorhanden.")
         progress(65, "Minecraft-Chunks erzeugen")

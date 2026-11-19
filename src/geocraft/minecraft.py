@@ -403,14 +403,17 @@ class VoxelExtras:
         self.clipped_vertical = 0
         self.overflow_low, self.overflow_high = MAX_Y, MIN_Y
 
+    def record_vertical_overflow(self, y):
+        self.clipped_vertical += 1
+        self.overflow_low = min(self.overflow_low, y)
+        self.overflow_high = max(self.overflow_high, y)
+
     def set(self, x: int, y: int, z: int, block: int):
         x, y, z = int(x), int(y), int(z)
         if not (self.x0 <= x < self.x0 + self.width and self.z0 <= z < self.z0 + self.height):
             return
         if not (MIN_Y <= y <= MAX_Y):
-            self.clipped_vertical += 1
-            self.overflow_low = min(self.overflow_low, y)
-            self.overflow_high = max(self.overflow_high, y)
+            self.record_vertical_overflow(y)
             return
         key = ((y - MIN_Y) << 8) | ((z & 15) << 4) | (x & 15)
         position = (x // 16, z // 16)
