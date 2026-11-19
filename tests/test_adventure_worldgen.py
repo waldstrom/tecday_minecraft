@@ -14,7 +14,7 @@ from geocraft.architecture import decorate_footprint, decorate_vertical_wall, in
 from geocraft.bedrock import _chunk_blocks, write_bedrock_level
 from geocraft.minecraft import (
     AIR, BOOKSHELF, COBBLE, DEEPSLATE_DIAMOND_ORE, DIAMOND_ORE,
-    GLASS, GRASS, IRON_ORE, PALETTE, SEAGRASS, SEA_LANTERN,
+    GLASS, GRASS, IRON_ORE, KELP, KELP_PLANT, PALETTE, SEAGRASS, SEA_LANTERN,
     STONE_BRICKS, VoxelExtras, WATER, write_level,
 )
 from geocraft.models import ProjectSettings
@@ -80,8 +80,7 @@ def test_underwater_has_actual_water_column_and_mineral_seabed():
         SEA_LANTERN,
         next(i for i, (name, _, _) in enumerate(PALETTE) if name == "moss_block"),
     }
-    assert first[bottom + 1, z + 8, x + 8] in {WATER, SEAGRASS,
-        next(i for i, (name, _, _) in enumerate(PALETTE) if name == "kelp")}
+    assert first[bottom + 1, z + 8, x + 8] in {WATER, SEAGRASS, KELP, KELP_PLANT}
 
 
 def test_forest_crowns_are_seeded_diverse_and_chm_sized():

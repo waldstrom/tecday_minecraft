@@ -22,7 +22,7 @@ class JobManager:
         self.cancel_events: dict[str, threading.Event] = {}
 
     def active(self) -> dict | None:
-        return next((j for j in self.store.list("jobs") if j["status"] in ACTIVE), None)
+        return next(iter(self.store.latest_jobs(active_only=True, limit=1)), None)
 
     def submit(self, project: dict, kind: str, assets: list[dict] | None = None) -> dict:
         with self.lock:

@@ -17,7 +17,7 @@ oder mehr sinnvoll. Der Platzbedarf hängt vor allem von den Quelldaten ab.
 Im Dashboard kann **Offline-Demo ausprobieren** sofort den Export prüfen.
 Für einen realen Ort zunächst 256 oder 512 Meter bei 2 Metern pro Block wählen:
 Ort suchen, auf der Karte **Gebiet zeichnen** benutzen und anschließend
-**Daten laden & beide Welten erzeugen** starten. Neue Projekte erzeugen
+**Daten laden & Welt erzeugen** starten. Neue Projekte erzeugen
 standardmäßig eine Bedrock-`.mcworld` und ein Java-Welt-ZIP.
 
 Eine vorhandene swissTLM3D-Datei mit **Datei verknüpfen** referenzieren. Ein
@@ -152,7 +152,7 @@ Minecraft Java **1.20.4** öffnen. Bedrock/Education verwenden stattdessen die
 | Lebensraumkarte / Zusatzvektoren erreichen 200 Objekte | Gebiet verkleinern oder geeignete Originaldaten lokal importieren; die Anwendung zeigt mögliche Unvollständigkeit |
 | `.mcworld` öffnet die falsche Anwendung | Mit der gewünschten Bedrock-/Education-Anwendung öffnen oder deren Importfunktion verwenden |
 | Farbergebnis weicht vom Foto ab | Minecraft bietet eine endliche Materialpalette; „Ausgewogen“ hat mehr Farbtöne, „Natürlich“ eine begrenzte Auswahl |
-| Gebäude überschreiten den Höhenbereich | Höhenfaktor reduzieren, Maßstab vergröbern oder Ausschnitt verkleinern |
+| Gebäude überschreiten den Höhenbereich | „Automatisch ans Relief anpassen“ wählen. Meldet auch der automatische Export einen Fehler, Höhenattribute und Höhenbezug der lokalen Gebäude prüfen. |
 | Zu wenig freier Speicher | Kleineren Ausschnitt oder lokale TLM-Teildaten verwenden; ältere Projekt-Ausgaben bewusst archivieren |
 | Auftrag nach Neustart unterbrochen | Erneut starten; der Status behauptet keinen weiterlaufenden Worker |
 

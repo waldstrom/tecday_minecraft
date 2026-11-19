@@ -128,6 +128,13 @@ async function run() {
   // The server returns application/geo+json, not application/json.
   assert.equal((await q.api("/map-fixture")).type,"FeatureCollection");
   assert.deepEqual(Array.from(q.payload().export_formats),["bedrock","java"]);
+  assert.equal(q.payload().relief_mode, "auto");
+  get("edition").value = "bedrock";
+  assert.deepEqual(Array.from(q.payload().export_formats), ["bedrock"]);
+  get("edition").value = "java";
+  get("relief-mode").value = "fixed";
+  assert.deepEqual(Array.from(q.payload().export_formats), ["java"]);
+  assert.equal(q.payload().relief_mode, "fixed");
   get("comparison-slider").value="25";
   q.updateComparison();
   assert.equal(get("comparison-materials").style.clipPath,"inset(0 0 0 25%)");

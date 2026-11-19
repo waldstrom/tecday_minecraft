@@ -1,4 +1,4 @@
-GEOCRAFT STUDIO 1.1
+GEOCRAFT STUDIO 1.3
 Geodaten herunterladen und Minecraft-Welten erstellen
 
 1. Dieses ZIP vollstaendig entpacken.
@@ -9,12 +9,18 @@ Geodaten herunterladen und Minecraft-Welten erstellen
 4. Start_Dashboard.bat doppelklicken.
 5. Im Browser "Offline-Demo ausprobieren" oder ein echtes Gebiet auswaehlen.
 
+Vorhandene Installation aktualisieren:
+Dashboard schliessen. Die neuen Programmdateien in den bisherigen
+Projektordner kopieren. Update_Environment.bat, dann Start_Dashboard.bat
+ausfuehren. Das alte Projekt waehlen und mit "Nur vorhandene Daten
+verarbeiten" die bereits verknuepften Geodaten erneut verwenden.
+
 Der Dienst laeuft nur auf deinem Computer. Das Konsolenfenster offen lassen.
 Stop_Dashboard.bat oder Strg+C beendet den Dienst.
 
 Echte Geodaten:
 Ort suchen -> auf der Karte ein Gebiet zeichnen -> Daten auswaehlen ->
-"Daten laden & beide Welten erzeugen".
+"Daten laden & Welt erzeugen".
 Zum Einstieg: 256 oder 512 Meter Kantenlaenge, 2 Meter pro Block.
 
 Eine vorhandene swissTLM3D-Datei mit "Datei verknuepfen" referenzieren.

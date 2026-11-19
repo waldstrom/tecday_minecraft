@@ -108,7 +108,7 @@ class OrthophotoGrid:
 
 
 def read_orthophoto(paths, bounds, resolution, shape, warnings, cancelled=None,
-                   manifest_path=None, year_cutoff=None) -> OrthophotoGrid:
+                   manifest_path=None, year_cutoff=None, progress=None) -> OrthophotoGrid:
     """Sample AOI pixels through GDAL's bounded warp, including masks/alpha.
 
     Source tiles are ordered by their recorded date, independent of path order.
@@ -137,6 +137,8 @@ def read_orthophoto(paths, bounds, resolution, shape, warnings, cancelled=None,
     transform = from_origin(bounds[0], bounds[3], resolution, resolution)
     for i, source in enumerate(sources):
         _check(cancelled)
+        if progress:
+            progress(i, len(sources))
         path = Path(source["local_path"])
         if not path.is_file():
             raise ValueError(f"Orthofoto fehlt: {path}")
@@ -159,18 +161,23 @@ def read_orthophoto(paths, bounds, resolution, shape, warnings, cancelled=None,
                                        and interpretations[b - 1] != ColorInterp.alpha]
             # Generated alpha preserves coverage and internal dataset masks without
             # treating a valid black RGB pixel as transparent/no-data.
+            from .raster_windows import source_window
+            window = source_window(src, src.crs, transform, shape)
+            if window is None:
+                continue
+            section = window.toslices()
             with WarpedVRT(src, crs="EPSG:2056", transform=transform,
                            width=shape[1], height=shape[0], dtype="float32",
                            resampling=Resampling.average, warp_mem_limit=128,
                            add_alpha=ColorInterp.alpha not in interpretations) as vrt:
-                tile = vrt.read(indexes=indexes, masked=True)
+                tile = vrt.read(indexes=indexes, window=window, masked=True)
                 mask = np.ma.getmaskarray(tile).any(axis=0)
                 values = np.asarray(tile.data, dtype=np.float32)
                 tile_valid = ~mask & np.isfinite(values).all(axis=0)
                 # GDAL exposes float alpha as an ordinary band, so masked=True
                 # alone is insufficient after a float warp (all_valid masks).
                 alpha_index = list(vrt.colorinterp).index(ColorInterp.alpha) + 1
-                alpha = vrt.read(alpha_index)
+                alpha = vrt.read(alpha_index, window=window)
                 tile_valid &= np.isfinite(alpha) & (alpha > 0)
             if np.any(tile_valid):
                 selected = values[:, tile_valid]
@@ -178,10 +185,9 @@ def read_orthophoto(paths, bounds, resolution, shape, warnings, cancelled=None,
                     raise ValueError(f"RGB-Werte außerhalb 0–255 in {path.name}. "
                                      "Bitte ein RGB-Orthofoto mit 8-Bit-Farbwerten verwenden; "
                                      "automatische Kontraststreckung würde die Originalfarben verändern.")
-                pixels = np.moveaxis(np.clip(np.rint(values), 0, 255).astype(np.uint8), 0, -1)
-                rgb[tile_valid] = pixels[tile_valid]
-                valid[tile_valid] = True
-                source_index[tile_valid] = i
+                rgb[section][tile_valid] = np.rint(selected.T).clip(0, 255).astype(np.uint8)
+                valid[section][tile_valid] = True
+                source_index[section][tile_valid] = i
     if not np.any(valid):
         _warn(warnings, "Keine gültige Orthofoto-Abdeckung im Ausschnitt; die Welt verwendet die semantischen Standardmaterialien.")
     elif not np.all(valid):
@@ -238,14 +244,33 @@ def match_materials(rgb, valid=None, palette="balanced", cancelled=None, candida
         tree = cKDTree(rgb_to_lab(np.asarray([PALETTE[int(i)][2] for i in candidates], dtype=np.uint8)))
     materials = np.zeros(valid.shape, dtype=np.uint8)
     error = np.full(valid.shape, np.nan, dtype=np.float32)
-    selected = np.flatnonzero(valid)
-    flat_rgb, flat_materials, flat_error = rgb.reshape(-1, 3), materials.ravel(), error.ravel()
-    for start in range(0, len(selected), 32768):
+    pixels = rgb.reshape(-1, 3)
+    mask, output, delta = valid.ravel(), materials.ravel(), error.ravel()
+    # All 24-bit sRGB colors fit into a direct table. On large aerial images
+    # neighbouring blocks repeat colors even across batches and source tiles.
+    memoize = rgb.dtype == np.uint8 and np.count_nonzero(mask) >= 1024 * 1024
+    if memoize:
+        color_material = np.full(1 << 24, 255, np.uint8)
+        color_delta = np.empty(1 << 24, np.float32)
+    for start in range(0, len(mask), 32768):
         _check(cancelled)
-        batch = selected[start:start + 32768]
-        distance, index = tree.query(rgb_to_lab(flat_rgb[batch]), workers=1)
-        flat_materials[batch] = candidates[index]
-        flat_error[batch] = distance
+        rows = np.flatnonzero(mask[start:start + 32768]) + start
+        if not len(rows):
+            continue
+        colors = pixels[rows]
+        if memoize:
+            keys = colors[:, 0].astype(np.uint32) << 16
+            keys |= colors[:, 1].astype(np.uint32) << 8
+            keys |= colors[:, 2]
+            missing = color_material[keys] == 255
+            if missing.any():
+                unseen, first = np.unique(keys[missing], return_index=True)
+                distance, index = tree.query(rgb_to_lab(colors[missing][first]), workers=1)
+                color_material[unseen], color_delta[unseen] = candidates[index], distance
+            output[rows], delta[rows] = color_material[keys], color_delta[keys]
+        else:
+            distance, index = tree.query(rgb_to_lab(colors), workers=1)
+            output[rows], delta[rows] = candidates[index], distance
     return materials, error
 
 

@@ -1,4 +1,4 @@
-# GeoCraft Studio 1.2
+# GeoCraft Studio 1.3
 
 **Ein Gebiet der Schweiz auswählen, echte Geodaten verbinden und als Minecraft-Welt erkunden.**
 
@@ -14,14 +14,23 @@ Der Bedrock-Export ist auch für den Import in Minecraft Education vorgesehen.
 Die Anwendung benötigt keine FME-Installation, keinen OpenAI-API-Schlüssel,
 keinen Node-Build und keinen laufenden Minecraft-Server.
 
-![Räumliche Vorschau aus realen Geodaten bei Möhlin](docs/images/mohlin-swissimage-isometric.png)
+![Die Eigernordwand als Minecraft-Blockmodell aus GeoCraft 1.3](docs/images/eigernordwand-1-3.png)
 
-Reale Beispielausgabe: 256 × 256 Meter bei Möhlin, mit SWISSIMAGE 2024,
-swissALTI3D und swissBUILDINGS3D. Die räumliche Ansicht visualisiert die
-exportierten oberen Blockmaterialien als vereinfachte Säulen. Sie ist kein
-Screenshot aus Minecraft. Luftbild- und Materialansicht stehen zusätzlich bereit.
+Eigernordwand, 1536 × 1536 m, 1879 m Höhenunterschied und 3 m pro Block. Die räumliche Vorschau zeigt die exportierten Oberflächenmaterialien. Höhenmodell und Luftbild stammen vom Bundesamt für Landestopografie swisstopo.
 
-## Neu in 1.2: Schweizer Adventure-Welten
+## Relief und Weltexport in 1.3
+
+Mit **Höhenmodell vor dem Export prüfen** zeigt das Dashboard den gemessenen Höhenunterschied und die geplante Minecraft-Höhe. Die Standardeinstellung verschiebt zuerst die Geländebasis. Erst wenn der verfügbare Bauraum nicht reicht, reduziert sie den Höhenfaktor für Gelände und Bauwerke gemeinsam. Die horizontale Auflösung bleibt erhalten. Für maßstabsgebundene Unterrichtsvergleiche lässt sich **Basis und Höhenfaktor exakt einhalten** wählen.
+
+In der Ebene liegen bei Standardtiefe acht Blöcke zwischen Oberfläche und Fundament. Unter Hängen, Felswänden, Kellern und Gewässern folgt das Fundament der lokalen Geometrie. Höhlen brauchen eine tragfähige Decke. Gebäude mit vermessenen Dachflächen erhalten je zusammenhängendem Grundriss einen gemeinsamen Ausbau. Unterwasserpflanzen haben in Bedrock eine zusätzliche Wasserschicht.
+
+Bedrock und Java verwenden denselben berechneten Chunk. Wer nur die Unterrichtswelt benötigt, kann **Bedrock / Education** als einziges Zielformat wählen.
+
+**Vorhandene Windows-Installation aktualisieren**
+
+Dashboard schließen, die Programmdateien der neuen Version in den bisherigen Projektordner übernehmen, dann **Update_Environment.bat** und **Start_Dashboard.bat** ausführen. Im bisherigen Projekt lassen sich die verknüpften Kacheln mit **Nur vorhandene Daten verarbeiten** sofort wiederverwenden.
+
+## Schweizer Adventure-Welten
 
 - **Bis 4096 × 4096 Blöcke** statt 1024 × 1024; High-End-Modus mit Warnung
   zu Rechenzeit, Arbeits- und Festplattenspeicher. Für den Einstieg kleine Ausschnitte wählen.
@@ -84,7 +93,7 @@ Die Quellenrollen bleiben sichtbar: Ein Recherchelink allein verändert keine We
 4. **Start_Dashboard.bat** doppelklicken. Der lokale Dienst startet und öffnet
    das Dashboard im Standardbrowser, normalerweise unter **http://127.0.0.1:8765**.
 5. Im Dashboard **Offline-Demo ausprobieren** wählen oder einen Ort suchen,
-   ein Gebiet zeichnen und **Daten laden & beide Welten erzeugen** starten.
+   ein Gebiet zeichnen und **Daten laden & Welt erzeugen** starten.
 
 Das Konsolenfenster bleibt während des Betriebs offen. **Stop_Dashboard.bat**
 oder Strg+C im Dienstfenster beendet den Dienst. Ein erneuter Start öffnet einen
@@ -116,7 +125,7 @@ Computer, große Datenvolumen und viel freien Speicherplatz.
 
 ### 2. Daten verbinden und automatisch verarbeiten
 
-Das empfohlene Vorgehen ist **Daten laden & beide Welten erzeugen**. Der Auftrag
+Das empfohlene Vorgehen ist **Daten laden & Welt erzeugen**. Der Auftrag
 prüft vorhandene Eingaben, sucht fehlende ausgewählte Daten, lädt passende
 Ausschnitte, speichert Zusatzvektoren und erzeugt die gewählten Welten.
 **Verfügbare Daten finden** und **Auswahl laden** stehen zusätzlich für einen
@@ -238,7 +247,7 @@ Die genauen unterstützten Geometrien und Abweichungen stehen im
 
 ### 4. Welt erstellen
 
-**Daten laden & beide Welten erzeugen** führt Datenbeschaffung und Verarbeitung
+**Daten laden & Welt erzeugen** führt Datenbeschaffung und Verarbeitung
 als Hintergrundauftrag aus. **Nur vorhandene Daten verarbeiten** verwendet die
 bereits verknüpften und geladenen Eingaben ohne neue Datenbeschaffung.
 Fortschritt, aktuelle Phase, Protokoll und Fehler erscheinen im Dashboard.

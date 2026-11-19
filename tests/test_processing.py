@@ -131,7 +131,7 @@ def test_large_elevation_range_is_rejected_before_integer_overflow(tmp_path):
                        crs=2056,transform=from_origin(2630000,1268032,1,1)) as dst:
         dst.write(values,1)
     with pytest.raises(ValueError,match="Relief benötigt"):
-        process_project(config(paths={"dem":[str(raster)]}),tmp_path/"data",tmp_path/"output")
+        process_project(config(relief_mode="fixed", paths={"dem":[str(raster)]}),tmp_path/"data",tmp_path/"output")
 
 
 def test_constrained_triangulation_preserves_concave_area_and_holes():

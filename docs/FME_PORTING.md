@@ -67,8 +67,7 @@ Die Conda-Umgebung enthält GDAL einschließlich Python-Bindings.
 Für passende pip-Installationen gibt es zusätzlich einen C-API-Lesepfad
 über die mitgelieferte GDAL-Bibliothek.
 
-Wenn eine Kachel sowohl Solid-Modelle als auch getrennte Dach-/Fassadenmodelle
-enthält, werden die Solid-Layer bevorzugt, um doppelte Flächen zu vermeiden.
+Bei swissBUILDINGS3D verwendet der Export den geschlossenen Gebäudekörper für Fassaden und Innenausbau. Die separat gemessene Dachfläche ergänzt den Dachüberstand. Fehlt diese Fläche, kann der Dachkörper den Überstand liefern.
 
 ### TLM-Klassen
 
