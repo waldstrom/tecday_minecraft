@@ -12,9 +12,11 @@ unterscheidet ausgeführte Prüfungen von offenen Prüfungen auf dem Schulgerät
     node --check src/geocraft/web/app.js
     node tests/frontend_geometry.cjs
 
-**185 Python-Tests bestanden**, zusätzlich JavaScript-Syntaxprüfung und
-WebGIS-Interaktionstests bestanden. Zwei Deprecation-Warnungen betreffen
-AnyIO/Pytest und Starlette/HTTPX. Keine Prüfung schlug fehl.
+**GitHub Actions erfolgreich:** Ubuntu mit 188 bestandenen Python-Tests;
+Windows mit 185 bestandenen und drei übersprungenen Tests (der unabhängige
+native LevelDB-Prüfer wird nur unter Linux installiert). JavaScript-Syntax,
+WebGIS-Interaktionen, GIS-Diagnose und Windows-PowerShell-Syntax wurden in
+beiden passenden CI-Jobs erfolgreich geprüft. Keine Prüfung schlug fehl.
 
 Die Prüfungen umfassen:
 
@@ -135,9 +137,10 @@ nicht automatisch kompatibel.
 **Java:** Ziel Java 1.20.4, DataVersion 3700. Die Weltdateien wurden unabhängig
 gelesen; das Spiel wurde nicht gestartet.
 
-**Windows:** Batch-/PowerShell-Dateien wurden im Code geprüft, aber nicht
-unter Windows ausgeführt. Ein früherer Windows-Conda-Probelauf konnte wegen
-blockierter Metadatenabrufe nicht abschließend geprüft werden.
+**Windows:** Die Conda-Umgebung wurde auf einem Windows-GitHub-Runner
+eingerichtet und die Anwendung, Python-Tests, WebGIS-Checks sowie
+PowerShell-Syntaxprüfung erfolgreich ausgeführt. Der Doppelklick-Start
+auf einem konkreten Schulgerät wurde noch nicht getestet.
 
 **Browserdarstellung:** Shell-Chromium konnte hier nicht starten; der
 separate Cloud-Browser erreichte den lokalen Dienst nicht. Eine erfolgreiche
@@ -147,9 +150,14 @@ geometrische Interaktionen sind geprüft.
 **FME:** Ohne passende Referenzausgabe ist blockgenaue Gleichheit mit der
 ursprünglichen Workbench nicht bestätigt.
 
-## Vorbereitete CI-Prüfung
+## GitHub-CI
 
-GitHub Actions ist für Windows und Ubuntu eingerichtet: GIS, Python-Tests,
-WebGIS-Geometrie sowie PowerShell-Syntax unter Windows; Ubuntu installiert
-zusätzlich den unabhängigen nativen LevelDB-Prüfer. Der Workflow wurde
-vorbereitet, aber noch nicht auf dem Zielrepository ausgeführt.
+Die [Prüfung für PR #1](https://github.com/waldstrom/tecday_minecraft/actions/runs/44555303876)
+ist unter Ubuntu und Windows erfolgreich gelaufen. Sie kontrolliert GIS,
+Python-Tests, WebGIS-Geometrie und PowerShell-Syntax unter Windows; Ubuntu
+installiert zusätzlich den unabhängigen nativen LevelDB-Prüfer.
+
+Nach dem Review wurden drei Regressionen aufgenommen: Aufnahmejahrprüfung
+beim Wiederverwenden von SWISSIMAGE, kategorisches Resampling der
+TypoCH-Lebensraumkarte und Welt-Export trotz übersprungener thematischer
+Vektorabfragen außerhalb des 4096-m-Limits.
