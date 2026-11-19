@@ -218,7 +218,8 @@ def create_app(data_dir: Path, shutdown_callback=None, shutdown_token: str | Non
         ensure_idle(project_id)
         if options.asset_ids:
             selected_assets(project, options)
-        project = dict(project, _workflow_options=options.model_dump())
+        # Preserve whether asset_ids was supplied, including an explicit [].
+        project = dict(project, _workflow_options=options.model_dump(exclude_unset=True))
         return start(project, "workflow")
 
     @app.get("/api/projects/{project_id}/map-layers")

@@ -239,7 +239,7 @@ def test_one_action_workflow_reuses_dem_omits_unapproved_tlm_and_surfaces_warnin
     monkeypatch.setattr("geocraft.downloads.download_assets",
         lambda *args, **kwargs: pytest.fail("The unapproved national archive must not be downloaded"))
     response = client.post(f"/api/projects/{current['id']}/workflow", json={
-        "asset_ids": [], "reuse_local": True, "allow_national_download": False})
+        "reuse_local": True, "allow_national_download": False})
     assert response.status_code == 200, response.text
     result = terminal(client, response.json()["id"])
     assert result["status"] == "completed", result.get("error")
@@ -432,3 +432,29 @@ def test_generated_aoi_rasters_replan_when_project_resolution_gets_finer(
     assert {asset["id"] for asset in detailed["assets"]} == {
         f"new-{category}" for category in categories
     }
+
+
+def test_reviewed_empty_asset_selection_does_not_download_optional_sources(
+        client, tmp_path, monkeypatch):
+    dem = height_grid(tmp_path / "dem.tif")
+    current = project(client, datasets=["dem", "orthophoto"])
+    current = attach(client, current["id"], dem=[dem])
+    endpoint = f"/api/projects/{current['id']}"
+
+    def discover(bounds, datasets, resolution, **options):
+        assert datasets == ["orthophoto"]
+        return {"assets": [{"id": "optional-photo", "dataset": "orthophoto"}],
+                "warnings": [], "datasets": datasets, "dataset_status": {}}
+
+    monkeypatch.setattr("geocraft.catalog.build_download_plan", discover)
+    reviewed = client.post(endpoint + "/plan", json={}).json()
+    assert reviewed["assets"][0]["id"] == "optional-photo"
+    monkeypatch.setattr("geocraft.downloads.download_assets",
+                        lambda *a, **k: pytest.fail("The user deselected all downloads"))
+    started = client.post(endpoint + "/workflow", json={
+        "asset_ids": [], "reuse_local": True, "allow_national_download": False})
+    assert started.status_code == 200, started.text
+    finished = terminal(client, started.json()["id"])
+    assert finished["status"] == "completed", finished.get("error")
+    assert Path(finished["result"]["world_zip"]).is_file()
+    assert Path(finished["result"]["world_mcworld"]).is_file()

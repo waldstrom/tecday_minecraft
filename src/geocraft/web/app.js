@@ -1076,8 +1076,10 @@ $("workflow-button").addEventListener("click",()=>action(async()=>{
   if(JSON.stringify(typed)!==JSON.stringify(state.project.paths?.tlm||[]))await attachTlmReference();
   const selected=selectedAssets();
   const allowNational=$("allow-national-download").checked||selected.some((asset)=>asset.dataset==="tlm"&&asset.requires_confirmation);
+  const workflowOptions={reuse_local:true,allow_national_download:allowNational};
+  if(state.plan)workflowOptions.asset_ids=selected.map((asset)=>asset.id);
   hidePreview();
-  await startJob(await api(projectPath("/workflow"),"POST",{asset_ids:selected.map((asset)=>asset.id),reuse_local:true,allow_national_download:allowNational}));
+  await startJob(await api(projectPath("/workflow"),"POST",workflowOptions));
 }));
 
 for (const id of EDITABLE_IDS) $(id).addEventListener("input", () => { if (["center-x","center-y","area-width","area-height"].includes(id)) state.mapView = null; markDirty(); if (id.startsWith("dataset-")) renderSources(); });

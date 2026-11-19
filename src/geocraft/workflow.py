@@ -173,7 +173,9 @@ def workflow_assets(project: dict, options: dict, progress) -> tuple[dict, list[
     progress(1, "Vorhandene Dateien prüfen und Datenplan erstellen")
     selected_ids = options.get("asset_ids", [])
     reused = reusable_sources(project) if options.get("reuse_local", True) else {}
-    if selected_ids:
+    if "asset_ids" in options:
+        # An explicitly reviewed empty list means "download nothing".
+        # Missing asset_ids means automatic planning.
         plan = project.get("plan") or {}
         by_id = {item["id"]: item for item in plan.get("assets", [])}
         if any(item not in by_id for item in selected_ids):

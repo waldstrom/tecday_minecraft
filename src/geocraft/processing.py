@@ -628,6 +628,20 @@ def _tree(extras, ix, iz, ground, resolution, vertical_scale, spruce=False, heig
                 extras.set(x + dx, int(ground) + dy, z + dz, leaf)
 
 
+def _extrude_symbolic_wall(extras, heights, rs, cs, selected, rule, resolution,
+                           vertical_scale, block, cancelled):
+    """Raise selected wall cells above ground without inventing measured 3-D Z."""
+    import numpy as np
+    height_blocks = max(1, int(round(rule.height_m / resolution * vertical_scale)))
+    for n, (r, c) in enumerate(zip(*np.nonzero(selected))):
+        if n % 256 == 0:
+            _check(cancelled)
+        ix, iz = cs.start + int(c), rs.start + int(r)
+        ground = int(heights[iz, ix])
+        for dy in range(1, height_blocks + 1):
+            extras.set(extras.x0 + ix, ground + dy, extras.z0 + iz, block)
+
+
 def _semantic_elevated(geometry, rule, extras, bounds, resolution, zref, base_y,
                        vertical_scale, block, cancelled):
     """Retain measured bridge/structure Z coordinates above water and terrain."""
@@ -1242,6 +1256,9 @@ def process_project(project: dict, data_dir: Path, output_dir: Path,
                     if result:
                         rs, cs, mask = result
                         selected = mask & (rule.priority >= semantic_priority[rs, cs])
+                        if rule.class_name in ("wall", "dry_stone_wall") and rule.height_m:
+                            _extrude_symbolic_wall(extras, heights, rs, cs, selected, rule,
+                                                   resolution, vertical_scale, block, cancelled)
                         surfaces[rs, cs][selected] = block
                         semantic_priority[rs, cs][selected] = rule.priority
                         protected[rs, cs][selected] = rule.protect_color

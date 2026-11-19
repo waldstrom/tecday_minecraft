@@ -12,8 +12,8 @@ unterscheidet ausgeführte Prüfungen von offenen Prüfungen auf dem Schulgerät
     node --check src/geocraft/web/app.js
     node tests/frontend_geometry.cjs
 
-**GitHub Actions erfolgreich:** Ubuntu mit 191 bestandenen Python-Tests;
-Windows mit 188 bestandenen und drei übersprungenen Tests (der unabhängige
+**GitHub Actions erfolgreich:** Ubuntu mit 193 bestandenen Python-Tests;
+Windows mit 190 bestandenen und drei übersprungenen Tests (der unabhängige
 native LevelDB-Prüfer wird nur unter Linux installiert). JavaScript-Syntax,
 WebGIS-Interaktionen, GIS-Diagnose und Windows-PowerShell-Syntax wurden in
 beiden passenden CI-Jobs erfolgreich geprüft. Keine Prüfung schlug fehl.
@@ -157,10 +157,11 @@ ist unter Ubuntu und Windows erfolgreich gelaufen. Sie kontrolliert GIS,
 Python-Tests, WebGIS-Geometrie und PowerShell-Syntax unter Windows; Ubuntu
 installiert zusätzlich den unabhängigen nativen LevelDB-Prüfer.
 
-Nach dem Review wurden sechs Regressionen aufgenommen: Aufnahmejahrprüfung
+Nach dem Review wurden acht Regressionen aufgenommen: Aufnahmejahrprüfung
 beim Wiederverwenden von SWISSIMAGE, kategorisches Resampling der
 TypoCH-Lebensraumkarte, Welt-Export trotz übersprungener thematischer
 Vektorabfragen außerhalb des 4096-m-Limits, erneute Gebäudekachel-Suche bei
 unvollständiger Abdeckung und erneute AOI-Rasterabfragen bei höherer
-Zielauflösung sowie korrekt erkannte schemaqualifizierte TLM-Layer für
-Tunnel- und Brückenregeln.
+Zielauflösung, korrekt erkannte schemaqualifizierte TLM-Layer für
+Tunnel- und Brückenregeln, explizit leere Downloadauswahlen sowie
+vertikale symbolische TLM-Mauern.
