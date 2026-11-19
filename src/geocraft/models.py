@@ -20,7 +20,7 @@ class ProjectSettings(BaseModel):
     resolution: float = Field(default=2.0, ge=0.5, le=16.0)
     vertical_scale: float = Field(default=1.0, ge=0.1, le=10.0)
     base_y: int = Field(default=48, ge=-48, le=200)
-    terrain_depth: int = Field(default=10, ge=1, le=64)
+    terrain_depth: int = Field(default=40, ge=1, le=64)
     max_height: int = Field(default=319, ge=64, le=319)
     datasets: list[Literal["dem", "orthophoto", "buildings", "tlm", "surface", "bathymetry", "vegetation", "forest_mix", "habitat"]] = Field(
         default_factory=lambda: ["dem", "orthophoto", "buildings", "vegetation", "forest_mix", "habitat"]
@@ -30,6 +30,12 @@ class ProjectSettings(BaseModel):
     color_mode: Literal["orthophoto", "semantic"] = "orthophoto"
     material_palette: Literal["balanced", "natural"] = "balanced"
     color_roofs: bool = True
+    detail_mode: Literal["classic", "lush", "adventure"] = "adventure"
+    forest_density: float = Field(default=1.0, ge=0.25, le=2.0)
+    world_seed: int = Field(default=7139, ge=0, le=2147483647)
+    facade_details: bool = True
+    game_mode: Literal["creative", "survival"] = "creative"
+    rtx_export: bool = False
     orthophoto_year: int | None = Field(default=None, ge=1900, le=2100)
     demo: bool = False
 
@@ -52,9 +58,9 @@ class ProjectSettings(BaseModel):
             raise ValueError("Bitte Schweizer LV95-Koordinaten (EPSG:2056) verwenden.")
         width = math.ceil((x1 - x0) / self.resolution)
         height = math.ceil((y1 - y0) / self.resolution)
-        if width > 1024 or height > 1024 or width * height > 1024 * 1024:
+        if width > 4096 or height > 4096 or width * height > 4096 * 4096:
             raise ValueError(
-                "Maximal 1024 × 1024 Blöcke pro Projekt. "
+                "Maximal 4096 × 4096 Blöcke pro Projekt (High-End-Modus). "
                 "Bitte Gebiet verkleinern oder Meter pro Block erhöhen."
             )
         if self.base_y - self.terrain_depth < -64:
@@ -64,6 +70,8 @@ class ProjectSettings(BaseModel):
         self.datasets = list(dict.fromkeys(self.datasets))
         self.export_formats = list(dict.fromkeys(self.export_formats))
         self.semantic_sources = list(dict.fromkeys(self.semantic_sources))
+        if self.rtx_export and "bedrock" not in self.export_formats:
+            raise ValueError("RTX erfordert zusätzlich den Bedrock-Export.")
         if any(not v or len(v) > 80 or not all(c.isalnum() or c in "_-" for c in v)
                for v in self.semantic_sources):
             raise ValueError("Ungültige semantische Datenquelle.")

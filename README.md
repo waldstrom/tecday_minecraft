@@ -1,4 +1,4 @@
-# GeoCraft Studio 1.1
+# GeoCraft Studio 1.2
 
 **Ein Gebiet der Schweiz auswählen, echte Geodaten verbinden und als Minecraft-Welt erkunden.**
 
@@ -20,6 +20,31 @@ Reale Beispielausgabe: 256 × 256 Meter bei Möhlin, mit SWISSIMAGE 2024,
 swissALTI3D und swissBUILDINGS3D. Die räumliche Ansicht visualisiert die
 exportierten oberen Blockmaterialien als vereinfachte Säulen. Sie ist kein
 Screenshot aus Minecraft. Luftbild- und Materialansicht stehen zusätzlich bereit.
+
+## Neu in 1.2: Schweizer Adventure-Welten
+
+- **Bis 4096 × 4096 Blöcke** statt 1024 × 1024; High-End-Modus mit Warnung
+  zu Rechenzeit, Arbeits- und Festplattenspeicher. Für den Einstieg kleine Ausschnitte wählen.
+- **Drei Detailstufen:** klassisch, lebendig (Wald und Wasser) und Abenteuer
+  (zusätzlich unterirdische Höhlen und Rohstoffadern).
+- **Unterwasserwelten** mit uferabhängiger Tiefe, Sand-, Kies- und Lehmboden,
+  Seegras, Kelp und Unterwasserlicht. swissBATHY3D wird bei passender Abdeckung
+  verwendet, sonst ein ausdrücklich synthetisches Tiefenmodell.
+- **Wilde Wälder** mit versetzten Baumpositionen, unterschiedlichen Kronen,
+  Baumarten, Farnen, Sträuchern und Pilzen. CHM-Höhen und Waldmischungsgrad
+  geben die Leitplanken vor, der Welt-Seed die Details.
+- **Gebäude** erhalten nach Größe, Höhe und Klasse Chalet-, Haus-, Werkhallen-,
+  Hochhaus- oder Sakral-Stil mit Fenstern, Türen, Gesimsen, Etagen, Möbeln,
+  Treppen und bei geeigneten Gebäuden einem begehbaren Keller.
+- **Passierbare Brücken** mit Deck, Geländer und Pfeilern über erhaltenem Wasser.
+- **Kreativ oder Survival:** Letzteres aktiviert Tag-Nacht-Zyklus, Mob-Spawning
+  und abbaubare synthetische Rohstoffe. Ausserhalb des Gebietes liegt Leere.
+- **RTX (experimentell):** ein zweiter Bedrock-Export mit eingebettetem
+  PBR-Resource-Pack (Farben, Normalen, MER-Karten) und separates Resource-Pack
+  zum Importieren. Der normale Export bleibt unverändert nutzbar.
+
+Forschungsstand, Vorbilder, Generierungsverfahren und ehrliche Grenzen:
+[Prozedurale Welten](docs/PROCEDURAL_WORLDGEN.md).
 
 ## Neu in 1.1
 
@@ -85,7 +110,9 @@ verfügbar; die Oberfläche zeigt den Ausfall ausdrücklich an.
 
 Für den ersten echten Lauf eignen sich **256 oder 512 Meter Kantenlänge**
 bei **2 Metern pro Block**. Mit 1 Meter pro Block wird feiner voxelisiert.
-Die Obergrenze beträgt 1024 × 1024 horizontale Blockspalten.
+Die Obergrenze beträgt **4096 × 4096 horizontale Blockspalten**. Ein 4096er
+Projekt umfasst bis zu 65 536 Chunks und benötigt einen leistungsfähigen
+Computer, große Datenvolumen und viel freien Speicherplatz.
 
 ### 2. Daten verbinden und automatisch verarbeiten
 
@@ -107,9 +134,9 @@ bleiben an ihrem Speicherort und können für mehrere Ausschnitte verwendet werd
 | swissTLM3D | GeoPackage als ZIP | Landesweiter Datensatz; explizit auswählbar |
 | swissSURFACE3D Raster | Oberflächenmodell als GeoTIFF | Optional: plausible Waldhöhen aus der Differenz zum Geländemodell |
 | swissBATHY3D | GeoTIFF oder ESRI-ASCII-Grid-ZIP | Optional: Seegrundhöhen in Lücken des DEM, nur in abgedeckten Seen |
-| Vegetationshöhenmodell LFI | Ausschnitt des nationalen 1-m-COG-Mosaiks | Reale Vegetationshöhe über Grund; bevorzugte Höhenquelle für Bäume |
-| Waldmischungsgrad LFI | Ausschnitt eines 10-m-Klassifikationsrasters | Über mindestens etwa 30 m gemittelte Laub-/Nadelbaumwahrscheinlichkeit |
-| Lebensraumkarte Schweiz v1.2 | Begrenzte Vektorabfrage, lokales Klassenraster und GeoJSON | Kartierte Lebensraumtypen für Grasland, Äcker, Reben, Wälder und weitere Flächen |
+| Vegetationshöhenmodell LFI | Gekachelte HTTP-Range-Ausschnitte des nationalen 1-m-COG-Mosaiks | Reale Vegetationshöhe über Grund; ein gemeinsames Raster auch bei Gebieten über 4 km |
+| Waldmischungsgrad LFI | Gekachelte Ausschnitte eines 10-m-Klassifikationsrasters | Über mindestens etwa 30 m gemittelte Laub-/Nadelbaumwahrscheinlichkeit |
+| Lebensraumkarte Schweiz v1.2 | Automatisch unterteilte Vektorabfragen, lokales Klassenraster und GeoJSON | TypoCH-Klassen auch für große Ausschnitte; jede Teilabfrage begrenzt und geprüft |
 
 Eine räumliche STAC-Suche schneidet die Quelldateien nicht serverseitig zu.
 Das Zuschneiden erfolgt bei der Verarbeitung. Insbesondere swissTLM3D kann
@@ -119,14 +146,20 @@ Option für den nationalen TLM-Download ausdrücklich aktiviert wurde.
 
 Bei LFI-Höhen und Waldmischungsgrad werden nur Rasterfenster per HTTP-Bereichsabruf
 geladen. Die Größe dieser Ausschnitte steht nach dem Zuschnitt fest; die Anwendung
-lädt dafür keine vollständigen nationalen Rasterdateien.
+lädt dafür keine vollständigen nationalen Rasterdateien. Bis zu 1024 × 1024
+Ausgabezellen werden pro Teilfenster verarbeitet und nach der Prüfung nahtlos
+zu einem LV95-GeoTIFF verbunden. Unterbrochene Downloads setzen bei bereits
+abgeschlossenen Kacheln fort.
 
 Zusätzlich werden **BAFU-Flachmoore**, **BAFU-Trockenwiesen/-weiden** und
 **BAV-ÖV-Haltestellen** für das Gebiet abgefragt. Sie beeinflussen tatsächlich die
 Bodenmaterialien beziehungsweise setzen kleine Orientierungselemente. Die drei
-Abfragen und die Lebensraumkarte sind auf **200 Objekte je Quelle** und höchstens
-**4096 m Kantenlänge** begrenzt. Erreichte Limits und Abdeckungslücken werden
-ausgewiesen; fehlende Klassen bleiben NoData und lassen andere Quellen wirken.
+Zusatzabfragen behalten die Grenze von **200 Objekten je Quelle** und höchstens
+**4096 m Kantenlänge**. Die Lebensraumkarte dagegen wird automatisch gekachelt:
+maximal 1024 Ausgabezellen und 4096 m pro Abfrage, bei 200 Treffern rekursiv
+kleinere Fenster. Kann ein Trefferlimit selbst auf Zellebene nicht sicher
+aufgelöst werden, wird der Datensatz als fehlgeschlagen gemeldet und nicht
+fälschlich als vollständig gespeichert. Lücken bleiben NoData.
 
 Downloads nutzen eine temporäre Teildatei, Fortschrittsmeldungen, begrenzte
 Wiederholungen und Fortsetzung, soweit der Server Range-Anfragen unterstützt.
@@ -222,6 +255,8 @@ Das Ergebnis umfasst:
 - einen Minecraft-Java-Weltordner mit **level.dat** und **region/*.mca**,
   wenn Java ausgewählt ist;
 - ein ZIP dieses Java-Weltordners, wenn Java ausgewählt ist;
+- optional eine zusätzliche experimentelle RTX-Welt als .mcworld und ein
+  separates PBR-Resource-Pack als .mcpack;
 - eine topografische PNG-Vorschau;
 - eine räumliche Modellvorschau und eine unbeschattete Materialansicht;
 - bei verwendeten Luftbildern die auf das Blockraster resampelte RGB-Ansicht;
@@ -288,6 +323,9 @@ entsprechend gekennzeichnet.
 | src/geocraft/maps.py | Begrenzte und zwischengespeicherte WMS-Kartenvorschauen |
 | src/geocraft/downloads.py | Downloads, Prüfsummen, Entpacken |
 | src/geocraft/processing.py | Geodatenverarbeitung und Voxelisierung |
+| src/geocraft/worldgen.py | Seed-basierte Höhlen, Rohstoffe, Unterwasserhabitate und Unterholz |
+| src/geocraft/architecture.py | Gebäudeklassen, Fassaden, Fenster, Innenräume und Keller |
+| src/geocraft/rtx.py | Experimentelles Bedrock-PBR-Resource-Pack |
 | src/geocraft/orthophoto.py | Georeferenzierte Luftbilder und Abdeckungsprüfung |
 | src/geocraft/vegetation.py | LFI-Höhen und Waldmischung als begrenzte Rasterfenster |
 | src/geocraft/semantics.py | Geprüfte TLM-Klassen, Materialien und Prioritäten |

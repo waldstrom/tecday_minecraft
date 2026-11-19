@@ -113,6 +113,26 @@ def test_optional_catalog_failure_preserves_available_dem():
     assert any("SWISSIMAGE" in warning and "HTTP 503" in warning for warning in plan["warnings"])
 
 
+def test_large_lfi_and_habitat_plan_no_longer_disables_optional_sources():
+    from geocraft import habitat, vegetation
+    bounds = [2630000, 1268000, 2635000, 1273000]
+
+    def metadata(dataset):
+        return {"id": dataset, "dataset": dataset, "url": "https://data.geo.admin.ch/test_2056.tif",
+                "download_mode": "cog_window", "size_bytes": None,
+                "chunk_count_estimate": 4, "output_cells": [1250, 1250], "acquisition_year": None}
+
+    with patch.object(vegetation, "discover_vegetation_asset", side_effect=lambda *a: metadata("vegetation")), \
+         patch.object(vegetation, "discover_forest_mix_asset", side_effect=lambda *a: metadata("forest_mix")):
+        plan = build_download_plan(bounds, ["vegetation", "forest_mix", "habitat"], 4)
+    assert len(plan["assets"]) == 3
+    assert all(plan["dataset_status"][s]["status"] == "available" for s in
+               ("vegetation", "forest_mix", "habitat"))
+    habitat_asset = next(asset for asset in plan["assets"] if asset["dataset"] == "habitat")
+    assert habitat_asset["chunk_count_estimate"] == 4
+    assert habitat_asset["output_cells"] == [1250, 1250]
+
+
 def test_dem_failure_is_actionable():
     with patch("geocraft.catalog._fetch_items", side_effect=CatalogError("HTTP 503")):
         with pytest.raises(CatalogError, match="Geländemodell swissALTI3D"):

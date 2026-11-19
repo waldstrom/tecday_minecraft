@@ -2,17 +2,29 @@
   "source_url": "https://raw.githubusercontent.com/Mojang/bedrock-samples/v1.20.50.3/metadata/vanilladata_modules/mojang-blocks.json",
   "source_tag": "v1.20.50.3",
   "minecraft_version": "1.20.50-beta.3",
-  "description": "Factual block names, property types and allowed values for GeoCraft's supported palette, selected from Mojang metadata.",
+  "description": "Verified GeoCraft palette subset from Mojang Bedrock 1.20.50.3 metadata, including procedural plants and water blocks.",
   "blocks": {
     "minecraft:acacia_planks": {},
     "minecraft:air": {},
+    "minecraft:amethyst_block": {},
     "minecraft:andesite": {},
+    "minecraft:azalea": {},
     "minecraft:bedrock": {
       "infiniburn_bit": {
         "type": "bool",
         "values": [
           false,
           true
+        ]
+      }
+    },
+    "minecraft:birch_log": {
+      "pillar_axis": {
+        "type": "string",
+        "values": [
+          "y",
+          "x",
+          "z"
         ]
       }
     },
@@ -24,14 +36,18 @@
     "minecraft:blue_concrete": {},
     "minecraft:blue_terracotta": {},
     "minecraft:blue_wool": {},
+    "minecraft:bookshelf": {},
     "minecraft:brick_block": {},
     "minecraft:brown_concrete": {},
+    "minecraft:brown_mushroom": {},
     "minecraft:brown_terracotta": {},
     "minecraft:brown_wool": {},
     "minecraft:calcite": {},
     "minecraft:cherry_planks": {},
     "minecraft:clay": {},
+    "minecraft:coal_ore": {},
     "minecraft:cobblestone": {},
+    "minecraft:copper_ore": {},
     "minecraft:cyan_concrete": {},
     "minecraft:cyan_terracotta": {},
     "minecraft:cyan_wool": {},
@@ -46,6 +62,9 @@
         ]
       }
     },
+    "minecraft:deepslate_diamond_ore": {},
+    "minecraft:deepslate_iron_ore": {},
+    "minecraft:diamond_ore": {},
     "minecraft:diorite": {},
     "minecraft:dirt": {
       "dirt_type": {
@@ -58,6 +77,9 @@
     },
     "minecraft:dirt_with_roots": {},
     "minecraft:dripstone_block": {},
+    "minecraft:flowering_azalea": {},
+    "minecraft:glowstone": {},
+    "minecraft:gold_ore": {},
     "minecraft:granite": {},
     "minecraft:grass": {},
     "minecraft:grass_path": {},
@@ -70,7 +92,52 @@
     "minecraft:green_wool": {},
     "minecraft:hardened_clay": {},
     "minecraft:ice": {},
+    "minecraft:iron_ore": {},
+    "minecraft:jungle_log": {
+      "pillar_axis": {
+        "type": "string",
+        "values": [
+          "y",
+          "x",
+          "z"
+        ]
+      }
+    },
     "minecraft:jungle_planks": {},
+    "minecraft:kelp": {
+      "kelp_age": {
+        "type": "int",
+        "values": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25
+        ]
+      }
+    },
+    "minecraft:lapis_ore": {},
     "minecraft:leaves": {
       "old_leaf_type": {
         "type": "string",
@@ -154,6 +221,8 @@
       }
     },
     "minecraft:red_concrete": {},
+    "minecraft:red_mushroom": {},
+    "minecraft:redstone_ore": {},
     "minecraft:red_sandstone": {
       "sand_stone_type": {
         "type": "string",
@@ -187,6 +256,17 @@
         ]
       }
     },
+    "minecraft:sea_lantern": {},
+    "minecraft:seagrass": {
+      "sea_grass_type": {
+        "type": "string",
+        "values": [
+          "default",
+          "double_top",
+          "double_bot"
+        ]
+      }
+    },
     "minecraft:smooth_basalt": {},
     "minecraft:snow": {},
     "minecraft:spruce_log": {
@@ -210,6 +290,17 @@
           "cracked",
           "chiseled",
           "smooth"
+        ]
+      }
+    },
+    "minecraft:tallgrass": {
+      "tall_grass_type": {
+        "type": "string",
+        "values": [
+          "default",
+          "tall",
+          "fern",
+          "snow"
         ]
       }
     },

@@ -115,15 +115,79 @@ def test_unknown_classes_and_missing_coverage_remain_nodata(tmp_path, monkeypatc
     assert "25.0%" in receipt["warnings"][-1]
 
 
-def test_feature_limit_is_reported_even_if_cells_look_covered(tmp_path, monkeypatch):
+def test_unresolved_feature_limit_fails_closed_even_if_cells_look_covered(tmp_path, monkeypatch):
     snapshot(monkeypatch, [feature(i, 4) for i in range(habitat.MAX_FEATURES + 1)])
-    result = habitat.download_habitat_window(habitat.discover_habitat_asset(BOUNDS, 2), tmp_path / "limited.tif")
+    with pytest.raises(ValueError, match="Vollständigkeit nicht belegbar"):
+        habitat.download_habitat_window(habitat.discover_habitat_asset(BOUNDS, 2), tmp_path / "limited.tif")
+    assert not (tmp_path / "limited.tif").exists()
+
+
+def test_saturated_habitat_window_is_subdivided_and_mosaicked(tmp_path, monkeypatch):
+    calls = []
+
+    def fetch(bounds, cancelled):
+        calls.append(bounds)
+        if bounds[2] - bounds[0] > 4:
+            return [feature(i, 4, bounds) for i in range(habitat.MAX_FEATURES)], "saturated"
+        code = 11 if bounds[0] == BOUNDS[0] else 934
+        return [feature(f"{int(bounds[0])}-{int(bounds[1])}", code, bounds)], "checked"
+
+    monkeypatch.setattr(habitat, "_fetch_features", fetch)
+    result = habitat.download_habitat_window(habitat.discover_habitat_asset(BOUNDS, 2), tmp_path / "split.tif")
     receipt = result["receipt"]
-    assert receipt["feature_count"] == habitat.MAX_FEATURES
-    assert receipt["returned_count"] == habitat.MAX_FEATURES + 1
-    assert receipt["valid_fraction"] == 1
-    assert receipt["status"] == "possibly_truncated"
-    assert "Abfragelimit" in receipt["warnings"][0]
+    assert receipt["chunk_count"] == 4 and receipt["query_count"] == 5
+    assert receipt["subdivided_queries"] == 1 and len(calls) == 5
+    assert receipt["status"] == "available" and receipt["feature_count"] == 4
+    with rasterio.open(result["path"]) as ds:
+        data = ds.read(1)
+        assert np.all(data[:, :2] == 11) and np.all(data[:, 2:] == 934)
+    saved = json.loads(Path(receipt["source_features_path"]).read_text())
+    assert not saved["source"]["possibly_truncated"]
+
+
+def test_more_than_four_kilometres_use_bounded_cached_queries(tmp_path, monkeypatch):
+    bounds = [2630000, 1268000, 2634200, 1272200]
+    calls = []
+
+    def fetch(tile, cancelled):
+        calls.append(tile)
+        return [feature(int(tile[0] + tile[1]), 11, tile)], "checked"
+
+    monkeypatch.setattr(habitat, "_fetch_features", fetch)
+    a = habitat.discover_habitat_asset(bounds, 4)
+    assert a["chunk_count_estimate"] == 4 and a["output_cells"] == [1050, 1050]
+    destination = tmp_path / "large-habitat.tif"
+    result = habitat.download_habitat_window(a, destination)
+    assert len(calls) == 4
+    assert max(t[2] - t[0] for t in calls) <= habitat.MAX_AOI_METRES
+    assert max(t[3] - t[1] for t in calls) <= habitat.MAX_AOI_METRES
+    assert result["receipt"]["valid_fraction"] == 1.0
+    with rasterio.open(destination) as ds:
+        assert ds.shape == (1050, 1050)
+        assert np.all(ds.read(1) == 11)
+    reused = habitat.download_habitat_window(a, destination)
+    assert reused["reused"] and len(calls) == 4
+
+
+def test_habitat_restart_skips_downloaded_query_chunks(tmp_path, monkeypatch):
+    bounds = [2630000, 1268000, 2634200, 1272200]
+    a = habitat.discover_habitat_asset(bounds, 4)
+    calls = []
+
+    def fetch(tile, cancelled):
+        calls.append(tile)
+        return [feature(int(tile[0] + tile[1]), 11, tile)], "checked"
+
+    monkeypatch.setattr(habitat, "_fetch_features", fetch)
+    destination = tmp_path / "resume.tif"
+    with pytest.raises(InterruptedError):
+        habitat.download_habitat_window(a, destination, cancelled=lambda: len(calls) >= 2)
+    assert not destination.exists()
+    assert len(calls) == 2
+    result = habitat.download_habitat_window(a, destination)
+    assert result["receipt"]["network_query_count"] == 3
+    assert len(calls) == 5  # One completed query was reused from disk.
+    assert not list(tmp_path.glob("resume.tif.chunks-*"))
 
 
 def test_fetch_is_single_bounded_polygon_request(monkeypatch):
@@ -160,8 +224,9 @@ def test_untrusted_sources_bounds_empty_data_and_cancellation(tmp_path, monkeypa
     asset = habitat.discover_habitat_asset(BOUNDS, 2)
     with pytest.raises(ValueError, match="verifizierte"):
         habitat.download_habitat_window({**asset, "url": "http://localhost/private"}, tmp_path / "bad.tif")
-    with pytest.raises(ValueError, match="begrenzt"):
-        habitat.discover_habitat_asset([2630000, 1268000, 2635000, 1273000], 20)
+    assert habitat.discover_habitat_asset([2630000, 1268000, 2635000, 1273000], 20)["chunk_count_estimate"] == 4
+    with pytest.raises(ValueError, match="Sicherheitsbudget"):
+        habitat.discover_habitat_asset([2630000, 1268000, 2645000, 1283000], 0.5)
     with pytest.raises(ValueError, match="Auflösung"):
         habitat.discover_habitat_asset(BOUNDS, float("nan"))
     snapshot(monkeypatch, [])
@@ -176,4 +241,5 @@ def test_untrusted_sources_bounds_empty_data_and_cancellation(tmp_path, monkeypa
 
     with pytest.raises(InterruptedError):
         habitat.download_habitat_window(asset, tmp_path / "cancel.tif", progress=progress, cancelled=lambda: stopped)
-    assert list(tmp_path.iterdir()) == []
+    assert not (tmp_path / "cancel.tif").exists()
+    assert list(tmp_path.glob("cancel.tif.chunks-*/*.json"))
