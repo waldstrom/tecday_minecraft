@@ -61,6 +61,44 @@ PALETTE.append(("podzol", {"snowy": "false"}, (109, 78, 44)))
 GRAVEL = len(PALETTE)
 PALETTE.append(("gravel", {}, (132, 126, 126)))
 
+# Adventure details are deliberately appended after the stable photo palette:
+# existing material indices and orthophoto classification stay unchanged.
+def _detail_block(name, properties, rgb):
+    index = len(PALETTE)
+    if index >= 256:
+        raise ValueError("Die Minecraft-Palette überschreitet das uint8-Limit.")
+    PALETTE.append((name, properties, rgb))
+    return index
+
+
+FERN = _detail_block("fern", {}, (64, 116, 53))
+SHORT_GRASS = _detail_block("short_grass", {}, (101, 148, 75))
+AZALEA = _detail_block("azalea", {}, (82, 136, 63))
+FLOWERING_AZALEA = _detail_block("flowering_azalea", {}, (128, 142, 86))
+BROWN_MUSHROOM = _detail_block("brown_mushroom", {}, (133, 99, 71))
+RED_MUSHROOM = _detail_block("red_mushroom", {}, (175, 49, 47))
+SEAGRASS = _detail_block("seagrass", {}, (54, 118, 94))
+KELP = _detail_block("kelp", {"age": "20"}, (51, 116, 70))
+SEA_LANTERN = _detail_block("sea_lantern", {}, (156, 214, 197))
+GLOWSTONE = _detail_block("glowstone", {}, (219, 174, 102))
+AMETHYST = _detail_block("amethyst_block", {}, (142, 102, 182))
+BOOKSHELF = _detail_block("bookshelf", {}, (143, 102, 62))
+JUNGLE_LOG = _detail_block("jungle_log", {"axis": "y"}, (110, 87, 57))
+JUNGLE_LEAVES = _detail_block("jungle_leaves",
+    {"distance": "1", "persistent": "true", "waterlogged": "false"}, (60, 116, 48))
+BIRCH_LOG = _detail_block("birch_log", {"axis": "y"}, (201, 197, 171))
+BIRCH_LEAVES = _detail_block("birch_leaves",
+    {"distance": "1", "persistent": "true", "waterlogged": "false"}, (105, 147, 67))
+RAIL_EW = _detail_block("rail", {"shape": "east_west", "waterlogged": "false"}, (138, 127, 107))
+COAL_ORE = _detail_block("coal_ore", {}, (91, 90, 88))
+IRON_ORE = _detail_block("iron_ore", {}, (149, 125, 107))
+COPPER_ORE = _detail_block("copper_ore", {}, (161, 116, 99))
+GOLD_ORE = _detail_block("gold_ore", {}, (170, 151, 91))
+DIAMOND_ORE = _detail_block("diamond_ore", {}, (91, 167, 167))
+REDSTONE_ORE = _detail_block("redstone_ore", {"lit": "false"}, (154, 89, 86))
+LAPIS_ORE = _detail_block("lapis_ore", {}, (78, 105, 147))
+DEEPSLATE_IRON_ORE = _detail_block("deepslate_iron_ore", {}, (110, 100, 97))
+DEEPSLATE_DIAMOND_ORE = _detail_block("deepslate_diamond_ore", {}, (81, 128, 138))
 
 def _s(value: str) -> bytes:
     # NBT uses modified UTF-8 (Java DataInput.readUTF), including surrogate pairs.
@@ -208,8 +246,12 @@ class RegionWriter:
             self.file.close()
 
 
-def write_level(path: Path, name: str, spawn: tuple[int, int, int]):
+def write_level(path: Path, name: str, spawn: tuple[int, int, int],
+                game_mode: str = "creative"):
     """Use an air-only flat generator outside the explicitly generated AOI."""
+    if game_mode not in ("creative", "survival"):
+        raise ValueError("Unbekannter Minecraft-Spielmodus.")
+    survival = game_mode == "survival"
     dimensions = {
         "minecraft:overworld": (10, {
             "type": (8, "minecraft:overworld"),
@@ -238,17 +280,19 @@ def write_level(path: Path, name: str, spawn: tuple[int, int, int]):
         "Version": (10, {"Id": (3, DATA_VERSION), "Name": (8, GAME_VERSION),
             "Series": (8, "main"), "Snapshot": (1, 0)}),
         "LevelName": (8, name), "LastPlayed": (4, int(time.time() * 1000)),
-        "Time": (4, 6000), "DayTime": (4, 6000), "GameType": (3, 1),
-        "hardcore": (1, 0), "Difficulty": (1, 0), "DifficultyLocked": (1, 0),
-        "allowCommands": (1, 1), "initialized": (1, 1),
+        "Time": (4, 6000), "DayTime": (4, 6000), "GameType": (3, 0 if survival else 1),
+        "hardcore": (1, 0), "Difficulty": (1, 1 if survival else 0), "DifficultyLocked": (1, 0),
+        "allowCommands": (1, 0 if survival else 1), "initialized": (1, 1),
         "SpawnX": (3, spawn[0]), "SpawnY": (3, spawn[1]), "SpawnZ": (3, spawn[2]),
         "SpawnAngle": (5, 0), "raining": (1, 0), "thundering": (1, 0),
         "rainTime": (3, 0), "thunderTime": (3, 0), "clearWeatherTime": (3, 1200000),
         "WasModded": (1, 0), "ServerBrands": (9, (8, ["vanilla"])),
         "GameRules": (10, {k: (8, v) for k, v in {
-            "doDaylightCycle": "false", "doWeatherCycle": "false",
-            "doMobSpawning": "false", "doFireTick": "false", "randomTickSpeed": "0",
-            "spawnRadius": "0", "keepInventory": "true",
+            "doDaylightCycle": "true" if survival else "false",
+            "doWeatherCycle": "true" if survival else "false",
+            "doMobSpawning": "true" if survival else "false",
+            "doFireTick": "false", "randomTickSpeed": "3" if survival else "0",
+            "spawnRadius": "0", "keepInventory": "false" if survival else "true",
         }.items()}),
         "WorldGenSettings": (10, {"seed": (4, 0), "generate_features": (1, 0),
             "bonus_chest": (1, 0), "dimensions": (10, dimensions)}),
@@ -285,14 +329,16 @@ class VoxelExtras:
 
 
 def write_world(world_dir: Path, name: str, heights, surfaces, extras: VoxelExtras,
-                terrain_depth: int = 10, progress=None, cancelled=None) -> dict:
+                terrain_depth: int = 10, progress=None, cancelled=None, detail=None,
+                game_mode: str = "creative") -> dict:
     """Stream one chunk at a time instead of allocating a full 3-D world."""
     import numpy as np
 
     world_dir.mkdir(parents=True, exist_ok=True)
     ny, nx = heights.shape
     x0, z0 = extras.x0, extras.z0
-    floor = max(MIN_Y, int(heights.min()) - int(terrain_depth))
+    from .worldgen import fill_chunk, world_floor
+    floor = world_floor(heights, surfaces, terrain_depth, detail)
     section_floor = (floor // 16) * 16
     ymax = min(MAX_Y, max(int(heights.max()) + 8, max(
         ((k >> 8) + MIN_Y for chunk in extras.chunks.values() for k in chunk), default=floor)))
@@ -306,27 +352,8 @@ def write_world(world_dir: Path, name: str, heights, surfaces, extras: VoxelExtr
             for cx in cx_values:
                 if cancelled and cancelled():
                     raise InterruptedError("Verarbeitung abgebrochen.")
-                blocks = np.zeros((section_ceil - section_floor, 16, 16), dtype=np.uint8)
-                for lz in range(16):
-                    iz = cz * 16 + lz - z0
-                    if not 0 <= iz < ny:
-                        continue
-                    for lx in range(16):
-                        ix = cx * 16 + lx - x0
-                        if not 0 <= ix < nx:
-                            continue
-                        y = int(heights[iz, ix])
-                        a, b = floor - section_floor, y - section_floor
-                        blocks[a:b + 1, lz, lx] = STONE
-                        blocks[max(a, b - 3):b, lz, lx] = DIRT
-                        blocks[a, lz, lx] = BEDROCK
-                        blocks[b, lz, lx] = int(surfaces[iz, ix])
-                        if surfaces[iz, ix] == WATER:
-                            blocks[max(a + 1, b - 2):b + 1, lz, lx] = WATER
-                for key, block in extras.chunks.get((cx, cz), {}).items():
-                    y, lz, lx = (key >> 8) + MIN_Y, (key >> 4) & 15, key & 15
-                    if section_floor <= y < section_ceil:
-                        blocks[y - section_floor, lz, lx] = block
+                blocks = fill_chunk(cx, cz, heights, surfaces, extras, floor,
+                                    section_floor, section_ceil, detail)
                 region_key = (cx // 32, cz // 32)
                 if region_key not in regions:
                     regions[region_key] = RegionWriter(world_dir / "region" / f"r.{region_key[0]}.{region_key[1]}.mca")
@@ -348,7 +375,10 @@ def write_world(world_dir: Path, name: str, heights, surfaces, extras: VoxelExtr
             iz = cz * 16 + ((key >> 4) & 15) - z0
             if 0 <= ix < nx and 0 <= iz < ny:
                 tops[iz, ix] = max(int(tops[iz, ix]), (key >> 8) + MIN_Y)
-    safe = np.argwhere((surfaces != WATER) & (tops <= MAX_Y - 3))
+    # Prefer an unobstructed terrain column over a tree crown or rooftop.
+    safe = np.argwhere((surfaces != WATER) & (tops == heights) & (tops <= MAX_Y - 3))
+    if not len(safe):
+        safe = np.argwhere((surfaces != WATER) & (tops <= MAX_Y - 3))
     if not len(safe):
         safe = np.argwhere(tops <= MAX_Y - 3)
     if not len(safe):
@@ -357,7 +387,7 @@ def write_world(world_dir: Path, name: str, heights, surfaces, extras: VoxelExtr
     sz, sx = map(int, safe[int(distances.argmin())])
     wx, wz = x0 + sx, z0 + sz
     spawn = (wx, int(tops[sz, sx]) + 2, wz)
-    write_level(world_dir, name, spawn)
+    write_level(world_dir, name, spawn, game_mode=game_mode)
     return {"chunks": count, "regions": len(regions), "spawn": list(spawn),
-            "data_version": DATA_VERSION, "minecraft_version": GAME_VERSION,
+            "data_version": DATA_VERSION, "minecraft_version": GAME_VERSION, "game_mode": game_mode,
             "floor_y": floor, "ceiling_y": section_ceil - 1}

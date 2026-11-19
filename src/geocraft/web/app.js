@@ -33,11 +33,14 @@ const PATH_FIELDS = [
 ];
 const DATASET_KEYS = ["dem", "orthophoto", "vegetation", "forest_mix", "habitat", "buildings", "tlm", "surface", "bathymetry"];
 const EDITABLE_IDS = ["project-name", "center-x", "center-y", "area-width", "area-height", "resolution", "vertical-scale", "base-y", "terrain-depth", "color-mode", "material-palette", "orthophoto-year", "color-roofs", ...DATASET_KEYS.map((key) => `dataset-${key}`)];
+EDITABLE_IDS.push("detail-mode", "forest-density", "world-seed", "facade-details", "game-mode", "rtx-export");
 const FORM_DEFAULTS = {
   "project-name": "Meine Welt", "center-x": 2630500, "center-y": 1267500,
   "area-width": 512, "area-height": 512, resolution: 2, "vertical-scale": 1,
-  "base-y": 48, "terrain-depth": 12, "color-mode": "orthophoto",
+  "base-y": 48, "terrain-depth": 40, "color-mode": "orthophoto",
   "material-palette": "balanced", "orthophoto-year": "",
+  "detail-mode": "adventure", "forest-density": 1, "world-seed": 7139,
+  "game-mode": "creative",
 };
 
 function element(tag, className, text) {
@@ -142,7 +145,7 @@ function validateForm() {
   if (!$("project-name").value.trim()) { $("project-name").focus(); throw new Error("Gib deiner Welt einen Namen."); }
   const dimensions = [number("area-width"), number("area-height"), number("resolution")];
   if (dimensions.some((value) => !Number.isFinite(value) || value <= 0)) throw new Error("Breite, Höhe und Blockgröße müssen größer als null sein.");
-  if (Math.ceil(dimensions[0] / dimensions[2]) > 1024 || Math.ceil(dimensions[1] / dimensions[2]) > 1024) throw new Error("Maximal 1 024 × 1 024 Blöcke pro Projekt. Verkleinere den Ausschnitt oder erhöhe die Meter pro Block.");
+  if (Math.ceil(dimensions[0] / dimensions[2]) > 4096 || Math.ceil(dimensions[1] / dimensions[2]) > 4096) throw new Error("Maximal 4 096 × 4 096 Blöcke pro Projekt. Verkleinere den Ausschnitt oder erhöhe die Meter pro Block.");
 }
 function payload() {
   validateForm();
@@ -155,6 +158,12 @@ function payload() {
     color_mode: $("color-mode").value, material_palette: $("material-palette").value,
     orthophoto_year: $("orthophoto-year").value === "" ? null : number("orthophoto-year"),
     color_roofs: $("color-roofs").checked,
+    detail_mode: $("detail-mode").value,
+    forest_density: number("forest-density"),
+    world_seed: number("world-seed"),
+    facade_details: $("facade-details").checked,
+    game_mode: $("game-mode").value,
+    rtx_export: $("rtx-export").checked,
     export_formats: ["bedrock", "java"],
     semantic_sources: state.semanticSources,
     demo: state.project?.demo || false,
@@ -169,7 +178,20 @@ function updateSummary() {
   $("fact-grid").textContent = gridText;
   $("build-size").textContent = `${gridText} Blöcke`;
   $("build-detail").textContent = `${areaText} · Bedrock & Java`;
-  $("grid-warning").hidden = !valid || (Math.ceil(w / r) <= 1024 && Math.ceil(h / r) <= 1024);
+  const nx = valid ? Math.ceil(w / r) : 0, nz = valid ? Math.ceil(h / r) : 0;
+  const exceeds = nx > 4096 || nz > 4096, large = nx > 1024 || nz > 1024;
+  $("grid-warning").hidden = !valid || (!exceeds && !large);
+  $("grid-warning").textContent = exceeds
+    ? "Über dem Limit von 4 096 × 4 096 Blöcken. Ausschnitt verkleinern oder grössere Blöcke wählen."
+    : "High-End-Modus: sehr viele Chunks, grosse Datenmengen und lange Verarbeitung. Auf einem starken PC und mit ausreichend freiem Speicher ausführen.";
+  const chunks = Math.ceil(nx / 16) * Math.ceil(nz / 16), complex = nx * nz > 1024 * 1024;
+  const mood = {classic:"Geodaten",lush:"Wald & Wasser",adventure:"Wald, Höhlen, Wasser & Gebäude"}[$("detail-mode").value];
+  $("world-budget").textContent = valid
+    ? formatNumber(chunks) + " Chunks je Edition · " + formatNumber(nx * nz) + " Oberflächenspalten · " + mood
+      + ($("rtx-export").checked ? " · separate RTX-Welt + PBR-Paket" : "") + ". "
+      + (complex ? "High-End: mindestens 16–32 GB RAM und viel freien SSD-Platz einplanen; Dauer abhängig von Daten und Hardware."
+                 : "Geeignet für erste Tests; beide Editionen werden unabhängig geschrieben.")
+    : "Bitte einen gültigen Kartenausschnitt wählen.";
   $("bbox-label").textContent = `LV95 · ${formatNumber(number("center-x") - w / 2)} / ${formatNumber(number("center-y") - h / 2)} bis ${formatNumber(number("center-x") + w / 2)} / ${formatNumber(number("center-y") + h / 2)}`;
   $("tlm-hint").hidden = !$("dataset-tlm").checked;
   $("imagery-options").hidden = $("color-mode").value !== "orthophoto";
@@ -212,9 +234,12 @@ function setForm(project) {
     "project-name": project.name || "Meine Welt", "center-x": (bbox[0] + bbox[2]) / 2,
     "center-y": (bbox[1] + bbox[3]) / 2, "area-width": bbox[2] - bbox[0], "area-height": bbox[3] - bbox[1],
     resolution: project.resolution ?? 2, "vertical-scale": project.vertical_scale ?? 1,
-    "base-y": project.base_y ?? 48, "terrain-depth": project.terrain_depth ?? 12,
+    "base-y": project.base_y ?? 48, "terrain-depth": project.terrain_depth ?? 40,
     "color-mode": project.color_mode ?? "semantic", "material-palette": project.material_palette ?? "balanced",
     "orthophoto-year": project.orthophoto_year ?? "",
+    "detail-mode": project.detail_mode ?? "adventure", "forest-density": project.forest_density ?? 1,
+    "world-seed": project.world_seed ?? 7139,
+    "game-mode": project.game_mode ?? "creative",
   };
   for (const [id, value] of Object.entries(values)) {
     if (id === "resolution" && !Array.from($(id).options).some((option) => Number(option.value) === Number(value))) {
@@ -225,6 +250,8 @@ function setForm(project) {
   const datasets = project.datasets || ["dem", "buildings"];
   for (const key of DATASET_KEYS) $(`dataset-${key}`).checked = datasets.includes(key);
   $("color-roofs").checked = project.color_roofs ?? true;
+  $("facade-details").checked = project.facade_details ?? true;
+  $("rtx-export").checked = project.rtx_export ?? false;
   updateSummary();
   fillPaths(project.paths || {});
   $("fact-source").textContent = project.demo ? "Synthetische Demo" : "swisstopo / lokal";
@@ -260,7 +287,7 @@ function newProject() {
   rememberProject(null);
   for (const [id, value] of Object.entries(FORM_DEFAULTS)) $(id).value = value;
   for (const key of DATASET_KEYS) $(`dataset-${key}`).checked = ["dem", "orthophoto", "vegetation", "forest_mix", "habitat", "buildings"].includes(key);
-  $("color-roofs").checked = true; $("allow-national-download").checked = false;
+  $("color-roofs").checked = true; $("facade-details").checked = true; $("rtx-export").checked = false; $("allow-national-download").checked = false;
   $("project-select").value = ""; $("place-query").value = ""; $("place-results").hidden = true;
   $("download-plan").hidden = true; $("fact-source").textContent = "swisstopo";
   fillPaths({}); hidePreview(); renderJob(); notice(""); markDirty(); renderSources(); setControls();
@@ -318,7 +345,14 @@ function renderPlan(plan) {
     body.append(element("span", "asset-title", asset.title || asset.filename || asset.id || "Geodatendatei"));
     const info = element("span", "asset-info");
     info.append(element("span", "", `${asset.dataset || "Daten"} · ${asset.format || "Datei"}`));
-    info.append(element("span", "", ["cog_window", "feature_window"].includes(asset.download_mode) ? "Ausschnittdownload · Größe nach Zuschnitt" : formatBytes(sizeOf(asset))));
+    const isWindow = ["cog_window", "feature_window"].includes(asset.download_mode);
+    const chunkCount = Number(asset.chunk_count_estimate);
+    info.append(element("span", "", isWindow
+      ? `Hintergrunddownload · ${Number.isInteger(chunkCount) && chunkCount > 0 ? `${formatNumber(chunkCount)} Startkacheln · ` : ""}Größe nach Zuschnitt`
+      : formatBytes(sizeOf(asset))));
+    if (asset.download_mode === "feature_window") {
+      info.append(element("span", "", "Bei 200 Polygonen pro Kachel wird automatisch feiner unterteilt"));
+    }
     if (asset.dataset === "orthophoto") {
       const year = Number(asset.acquisition_year);
       info.append(element("span", "asset-date", year >= 1900 && year <= 2100 ? `Bildjahr ${year} · Jahreszeit nicht bestätigt` : "Bildjahr unbekannt"));
@@ -537,6 +571,10 @@ function renderJob() {
     $("download-world").hidden = !hasJava;
     $("download-bedrock").href = `/api/projects/${encodeURIComponent(job.project_id)}/download-bedrock`;
     $("download-bedrock").hidden = !hasBedrock;
+    $("download-rtx").href = "/api/projects/" + encodeURIComponent(job.project_id) + "/download-rtx";
+    $("download-rtx").hidden = !result.world_rtx_mcworld;
+    $("download-mcpack").href = "/api/projects/" + encodeURIComponent(job.project_id) + "/download-mcpack";
+    $("download-mcpack").hidden = !result.rtx_mcpack;
     $("bedrock-compatibility").hidden = !hasBedrock;
     $("result-description").textContent = state.project?.demo ? "Deine synthetische Demo ist fertig. Wähle die Weltdatei für deine Minecraft-Ausgabe." : "Dein Ausschnitt ist spielbereit. Bedrock als .mcworld importieren oder die Java-Welt als ZIP herunterladen.";
     const warnings = $("result-warnings"); warnings.replaceChildren();
@@ -713,7 +751,7 @@ function mapGeometry() {
   const width=selected[2]-selected[0],height=selected[3]-selected[1];
   const x=state.mapView?.x ?? (selected[0]+selected[2])/2, y=state.mapView?.y ?? (selected[1]+selected[3])/2;
   if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
-  const span=Math.min(19500, Math.max(64, state.mapView?.span ?? Math.max(width,height)*state.mapScale));
+  const span=Math.min(75000, Math.max(64, state.mapView?.span ?? Math.max(width,height)*state.mapScale));
   return {x,y,width,height,span,selected,bounds:[x-span/2,y-span/2,x+span/2,y+span/2]};
 }
 function updateMapOverlay(geometry, selected = geometry.selected) {
@@ -802,7 +840,7 @@ function setMapTool(tool) {
 function setSelectedBounds(bounds) {
   const x=(bounds[0]+bounds[2])/2,y=(bounds[1]+bounds[3])/2,w=bounds[2]-bounds[0],h=bounds[3]-bounds[1];
   if(![x,y,w,h].every(Number.isFinite)||w<32||h<32) {toast("Zeichne ein Gebiet mit mindestens 32 × 32 Metern.");return false;}
-  if(x<2480000||x>2840000||y<1070000||y>1300000||w>4096||h>4096) {toast("Bitte ein Gebiet in der Schweiz mit höchstens 4 096 Metern Seitenlänge wählen.");return false;}
+  if(x<2480000||x>2840000||y<1070000||y>1300000||w>65536||h>65536) {toast("Bitte ein Gebiet in der Schweiz mit höchstens 65 536 Metern Seitenlänge wählen.");return false;}
   $("center-x").value=Number(x.toFixed(2));$("center-y").value=Number(y.toFixed(2));
   $("area-width").value=Number(w.toFixed(2));$("area-height").value=Number(h.toFixed(2));
   $("place-hint").textContent="Gebiet in der Karte gewählt. Der Ortsname dient als Orientierung.";
@@ -817,7 +855,7 @@ function positionToCoordinates(position,bounds) {
 }
 function zoomMap(factor) {
   const geometry=mapGeometry();if(!geometry)return;
-  state.mapView={x:geometry.x,y:geometry.y,span:Math.min(19500,Math.max(64,geometry.span*factor))};loadMap();
+  state.mapView={x:geometry.x,y:geometry.y,span:Math.min(75000,Math.max(64,geometry.span*factor))};loadMap();
 }
 function startMapDrag(event) {
   if(state.mapDrag||state.busy||jobActive()||event.button!==0||event.target.closest("button")||state.mapTool==="inspect")return;
@@ -1076,8 +1114,10 @@ $("workflow-button").addEventListener("click",()=>action(async()=>{
   if(JSON.stringify(typed)!==JSON.stringify(state.project.paths?.tlm||[]))await attachTlmReference();
   const selected=selectedAssets();
   const allowNational=$("allow-national-download").checked||selected.some((asset)=>asset.dataset==="tlm"&&asset.requires_confirmation);
+  const workflowOptions={reuse_local:true,allow_national_download:allowNational};
+  if(state.plan)workflowOptions.asset_ids=selected.map((asset)=>asset.id);
   hidePreview();
-  await startJob(await api(projectPath("/workflow"),"POST",{asset_ids:selected.map((asset)=>asset.id),reuse_local:true,allow_national_download:allowNational}));
+  await startJob(await api(projectPath("/workflow"),"POST",workflowOptions));
 }));
 
 for (const id of EDITABLE_IDS) $(id).addEventListener("input", () => { if (["center-x","center-y","area-width","area-height"].includes(id)) state.mapView = null; markDirty(); if (id.startsWith("dataset-")) renderSources(); });

@@ -94,10 +94,79 @@ def test_forest_probability_is_not_dtm_subtracted_and_nodata_is_not_conifer(monk
 
 
 def test_window_bounds_host_and_cancellation_enforced_before_remote_io(tmp_path):
-    with pytest.raises(ValueError, match="1024"):
-        module._grid([2630000, 1268000, 2639000, 1277000], 2)
+    bounds, resolution, width, height = module._grid([2630000, 1268000, 2639000, 1277000], 2)
+    assert width == height == 4500 and resolution == 2
+    with pytest.raises(ValueError, match="Sicherheitsbudget"):
+        module._grid([2630000, 1268000, 2645000, 1283000], 0.5)
     wrong = asset(); wrong["url"] = "https://example.org/a_2056.tif"
     with pytest.raises(ValueError, match="verifizierte"):
         module.download_vegetation_window(wrong, tmp_path / "bad.tif")
     with pytest.raises(InterruptedError):
         module.download_vegetation_window(asset(), tmp_path / "cancel.tif", cancelled=lambda: True)
+
+
+def test_cog_chunked_windows_preserve_seams_and_resume_cancelled_run(monkeypatch, tmp_path):
+    bounds = [2630000, 1268000, 2632048, 1269024]
+    source = tmp_path / "source-large.tif"
+    raster = np.empty((1024, 2048), dtype="float32")
+    raster[:, :1024] = 9
+    raster[:, 1024:] = 28
+    raster[:200, :100] = -9999
+    with rasterio.open(source, "w", driver="GTiff", width=2048, height=1024,
+                       count=1, dtype="float32", crs="EPSG:2056",
+                       transform=from_origin(bounds[0], bounds[3], 1, 1), nodata=-9999) as ds:
+        ds.write(raster, 1)
+    original_open = rasterio.open
+    monkeypatch.setattr(rasterio, "open", lambda path, *args, **kwargs:
+        original_open(source if str(path).startswith("/vsicurl/") else path, *args, **kwargs))
+    probes = []
+    monkeypatch.setattr(module.requests, "get", lambda *args, **kwargs: probes.append(args) or Probe())
+    destination = tmp_path / "joined.tif"
+    a = {**asset(), "bbox_lv95": bounds, "resolution_m": 1}
+    stopped = False
+
+    def progress(p, message):
+        nonlocal stopped
+        if "LFI-Kacheln 1/2" in message:
+            stopped = True
+
+    with pytest.raises(InterruptedError):
+        module.download_vegetation_window(a, destination, progress=progress, cancelled=lambda: stopped)
+    assert not destination.exists()
+    assert len(list(tmp_path.glob("joined.tif.chunks-*/*.npy"))) == 1
+    result = module.download_vegetation_window(a, destination)
+    assert result["receipt"]["chunk_count"] == 2
+    assert result["receipt"]["reused_chunk_count"] == 1
+    with original_open(destination) as ds:
+        data = ds.read(1, masked=True)
+        assert data.shape == (1024, 2048)
+        assert np.all(data[200:, :1024] == 9)
+        assert np.all(data[:, 1024:] == 28)
+        assert data.mask[:200, :100].all()
+    assert len(probes) == 2
+    again = module.download_vegetation_window(a, destination)
+    assert again["reused"] and len(probes) == 2
+    assert not list(tmp_path.glob("joined.tif.chunks-*"))
+
+
+def test_five_kilometre_lfi_raster_is_reassembled_from_ranges(monkeypatch, tmp_path):
+    bounds = [2630000, 1268000, 2635000, 1273000]
+    resolution = 4
+    width = height = 1250
+    source = tmp_path / "five-km-source.tif"
+    with rasterio.open(source, "w", driver="GTiff", width=width, height=height,
+                       count=1, dtype="float32", crs="EPSG:2056",
+                       transform=from_origin(bounds[0], bounds[3], resolution, resolution), nodata=-9999) as ds:
+        ds.write(np.full((height, width), 13.5, dtype="float32"), 1)
+    original_open = rasterio.open
+    monkeypatch.setattr(rasterio, "open", lambda path, *args, **kwargs:
+        original_open(source if str(path).startswith("/vsicurl/") else path, *args, **kwargs))
+    monkeypatch.setattr(module.requests, "get", lambda *args, **kwargs: Probe())
+    a = {**asset(), "bbox_lv95": bounds, "resolution_m": resolution}
+    assert module._grid(bounds, resolution)[2:] == (1250, 1250)
+    result = module.download_vegetation_window(a, tmp_path / "five-km.tif")
+    with original_open(result["path"]) as ds:
+        assert ds.shape == (1250, 1250)
+        assert np.all(ds.read(1) == 13.5)
+    assert result["receipt"]["valid_fraction"] == 1
+    assert result["receipt"]["chunk_count"] == 4

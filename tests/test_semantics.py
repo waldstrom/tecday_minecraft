@@ -88,3 +88,20 @@ def test_qualified_tlm_road_layer_reaches_semantic_vector_reader(tmp_path):
     assert features[0]["layer"] == layer
     # A tunnel must be skipped instead of being painted on the ground as a road.
     assert classify_feature(features[0]["layer"], features[0]["properties"]).skip
+
+
+def test_symbolic_wall_height_creates_blocks_above_ground_only():
+    import numpy as np
+    from geocraft.minecraft import MIN_Y, STONE_BRICKS, VoxelExtras
+    from geocraft.processing import _extrude_symbolic_wall
+
+    rule = classify("TLM_MAUER", 0)
+    assert rule.class_name == "wall" and rule.height_m == 2
+    extras = VoxelExtras(8, 8)
+    heights = np.full((8, 8), 48, dtype="int16")
+    selected = np.array([[True, False]], dtype=bool)
+    _extrude_symbolic_wall(extras, heights, slice(2, 3), slice(4, 6),
+                           selected, rule, 1, 1, STONE_BRICKS, lambda: False)
+    assert extras.count == 2
+    assert {block for chunk in extras.chunks.values() for block in chunk.values()} == {STONE_BRICKS}
+    assert {((key >> 8) + MIN_Y) for chunk in extras.chunks.values() for key in chunk} == {49, 50}

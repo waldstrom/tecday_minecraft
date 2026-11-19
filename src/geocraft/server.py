@@ -132,7 +132,10 @@ def create_app(data_dir: Path, shutdown_callback=None, shutdown_token: str | Non
             "active_job": jobs.active(), "free_disk_bytes": disk.free,
             "python": sys.version.split()[0], "minecraft_target": "Java 1.20.4",
             "export_targets": ["Bedrock 1.20.50+ (.mcworld)", "Java 1.20.4 (.zip)"],
-            "max_grid_size": 1024, "demo_available": True,
+            "max_grid_size": 4096, "demo_available": True,
+            "procedural_modes": ["classic", "lush", "adventure"],
+            "game_modes": ["creative", "survival"],
+            "rtx_export": "experimental",
         }
 
     @app.get("/api/projects")
@@ -218,7 +221,8 @@ def create_app(data_dir: Path, shutdown_callback=None, shutdown_token: str | Non
         ensure_idle(project_id)
         if options.asset_ids:
             selected_assets(project, options)
-        project = dict(project, _workflow_options=options.model_dump())
+        # Preserve whether asset_ids was supplied, including an explicit [].
+        project = dict(project, _workflow_options=options.model_dump(exclude_unset=True))
         return start(project, "workflow")
 
     @app.get("/api/projects/{project_id}/map-layers")
@@ -349,6 +353,24 @@ def create_app(data_dir: Path, shutdown_callback=None, shutdown_token: str | Non
         path = result.get("world_mcworld")
         if not path:
             raise HTTPException(404, "Für dieses Projekt wurde noch keine .mcworld erstellt.")
+        return FileResponse(result_artifact(project_id, path), media_type="application/octet-stream",
+                            filename=Path(path).name)
+
+    @app.get("/api/projects/{project_id}/download-rtx")
+    def download_rtx(project_id: str):
+        project = project_or_404(project_id)
+        path = (project.get("result") or {}).get("world_rtx_mcworld")
+        if not path:
+            raise HTTPException(404, "Für dieses Projekt wurde keine experimentelle RTX-Welt erstellt.")
+        return FileResponse(result_artifact(project_id, path), media_type="application/octet-stream",
+                            filename=Path(path).name)
+
+    @app.get("/api/projects/{project_id}/download-mcpack")
+    def download_mcpack(project_id: str):
+        project = project_or_404(project_id)
+        path = (project.get("result") or {}).get("rtx_mcpack")
+        if not path:
+            raise HTTPException(404, "Für dieses Projekt wurde kein RTX-Resource-Pack erstellt.")
         return FileResponse(result_artifact(project_id, path), media_type="application/octet-stream",
                             filename=Path(path).name)
 

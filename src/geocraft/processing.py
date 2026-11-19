@@ -23,6 +23,8 @@ from .minecraft import (
     AIR, BEDROCK, BRICKS, COARSE_DIRT, COBBLE, DIRT, DIRT_PATH, GLASS, GRASS,
     ICE, OAK_LEAVES, OAK_LOG, PALETTE, SPRUCE_LEAVES, SPRUCE_LOG,
     SPRUCE_PLANKS, STONE, STONE_BRICKS, WATER, VoxelExtras, write_world,
+    BIRCH_LEAVES, BIRCH_LOG, JUNGLE_LEAVES, JUNGLE_LOG, GLOWSTONE,
+    BOOKSHELF, SEA_LANTERN, RAIL_EW,
 )
 
 LAYER_WORDS = {
@@ -609,23 +611,91 @@ def _mask(geometry, bounds, resolution, shape):
     return slice(r0, r1), slice(c0, c1), array
 
 
-def _tree(extras, ix, iz, ground, resolution, vertical_scale, spruce=False, height_m=None):
-    import numpy as np
-    h = max(3, int(round((height_m if height_m is not None else 5) / resolution * vertical_scale)))
-    radius = max(1, int(round(1.5 / resolution)))
-    radius = min(radius, 8)
+def _tree(extras, ix, iz, ground, resolution, vertical_scale, spruce=False, height_m=None,
+          seed=7139, classic=False):
+    from .worldgen import hash2
+
+    h = max(3, min(38, int(round((height_m if height_m is not None else 7)
+                                 / resolution * vertical_scale))))
+    # Never silently clip the upper crown at Minecraft's world height.
+    h = min(h, 315 - int(ground))
+    if h < 3:
+        return
     x, z = extras.x0 + int(ix), extras.z0 + int(iz)
-    log, leaf = (SPRUCE_LOG, SPRUCE_LEAVES) if spruce else (OAK_LOG, OAK_LEAVES)
+    variation = hash2(x, z, seed)
+    if spruce:
+        log, leaf = SPRUCE_LOG, SPRUCE_LEAVES
+    elif not classic and h >= 7 and (variation >> 8) % 5 == 0:
+        log, leaf = JUNGLE_LOG, JUNGLE_LEAVES
+    elif not classic and (variation >> 11) % 4 == 0:
+        log, leaf = BIRCH_LOG, BIRCH_LEAVES
+    else:
+        log, leaf = OAK_LOG, OAK_LEAVES
     for dy in range(1, h + 1):
         extras.set(x, int(ground) + dy, z, log)
-    for dz in range(-radius, radius + 1):
-        for dx in range(-radius, radius + 1):
-            if dx * dx + dz * dz > radius * radius + 1:
-                continue
-            for dy in range(max(2, h - 2), h + 2):
-                if dx == 0 and dz == 0 and dy <= h:
-                    continue
-                extras.set(x + dx, int(ground) + dy, z + dz, leaf)
+    if classic:
+        radius = min(8, max(1, round(1.5 / resolution)))
+        for dz in range(-radius, radius + 1):
+            for dx in range(-radius, radius + 1):
+                if dx * dx + dz * dz <= radius * radius + 1:
+                    for dy in range(max(2, h - 2), h + 2):
+                        if (dx, dz) != (0, 0) or dy > h:
+                            extras.set(x + dx, int(ground) + dy, z + dz, leaf)
+        return
+    radius = min(6, max(2, round(h * (.13 if spruce else .19))))
+    if spruce:
+        # Irregular tapering whorls, rather than identical cubic crowns.
+        for dy in range(max(2, h // 3), h + 2):
+            r = max(0, round(radius * (h + 1 - dy) / max(1, h * .7)))
+            if dy % 3 == 0:
+                r = max(0, r - 1)
+            for dz in range(-r, r + 1):
+                for dx in range(-r, r + 1):
+                    if dx * dx + dz * dz > r * r + (variation >> 18) % 2:
+                        continue
+                    if dx or dz:
+                        if hash2(x + dx, z + dz, seed + dy) % 9 == 0:
+                            continue
+                    extras.set(x + dx, int(ground) + dy, z + dz, leaf)
+    else:
+        # Multilobed, offset ellipsoids form a crown with openings and branches.
+        branches = ((0, 0, 0), (radius // 2, -(radius // 2), -2),
+                    (-(radius // 2), radius // 2, -2))
+        for branch, (ox, oz, drop) in enumerate(branches):
+            if branch and h >= 9:
+                for n in range(1, abs(ox) + abs(oz) + 1):
+                    xx = x + round(ox * n / max(1, abs(ox) + abs(oz)))
+                    zz = z + round(oz * n / max(1, abs(ox) + abs(oz)))
+                    extras.set(xx, int(ground) + h - 3, zz, log)
+            rr = radius if branch == 0 else max(2, radius - 1)
+            shift = ((variation >> (branch * 5)) & 3) - 1
+            for dy in range(max(3, h - 4 + drop), h + 2 + drop):
+                taper = max(0, abs(dy - (h - 2 + drop)) - 1)
+                r = max(1, rr - taper)
+                for dz in range(-r, r + 1):
+                    for dx in range(-r, r + 1):
+                        if dx * dx + dz * dz > r * r + 1:
+                            continue
+                        if hash2(x + ox + dx, z + oz + dz, seed + dy) % 17 == 0:
+                            continue
+                        if dx == dz == ox == oz == 0 and dy <= h:
+                            continue
+                        extras.set(x + ox + dx + shift, int(ground) + dy,
+                                   z + oz + dz, leaf)
+
+
+def _extrude_symbolic_wall(extras, heights, rs, cs, selected, rule, resolution,
+                           vertical_scale, block, cancelled):
+    """Raise selected wall cells above ground without inventing measured 3-D Z."""
+    import numpy as np
+    height_blocks = max(1, int(round(rule.height_m / resolution * vertical_scale)))
+    for n, (r, c) in enumerate(zip(*np.nonzero(selected))):
+        if n % 256 == 0:
+            _check(cancelled)
+        ix, iz = cs.start + int(c), rs.start + int(r)
+        ground = int(heights[iz, ix])
+        for dy in range(1, height_blocks + 1):
+            extras.set(extras.x0 + ix, ground + dy, extras.z0 + iz, block)
 
 
 def _semantic_elevated(geometry, rule, extras, bounds, resolution, zref, base_y,
@@ -655,6 +725,99 @@ def _semantic_elevated(geometry, rule, extras, bounds, resolution, zref, base_y,
                     for dz in range(-radius, radius + 1):
                         for dx in range(-radius, radius + 1):
                             extras.set(extras.x0 + ix + dx, y, extras.z0 + iz + dz, block)
+
+
+def _add_bridge(feature, rule, extras, heights, surfaces, bounds, resolution,
+                zref, base_y, vertical_scale, cancelled):
+    """Create a traversable deck with approach steps, parapets and supports.
+
+    swissTLM3D often provides 2-D bridge linework, not reliable bridge vertex Z.
+    In that case the crossing is suspended above its water/terrain, *without*
+    replacing the original water surface under the deck.
+    """
+    import numpy as np
+
+    geometry = feature["geometry"]
+    lines = list(geometry.geoms) if geometry.geom_type.startswith("Multi") else [geometry]
+    made = 0
+    for line in lines:
+        if line.geom_type != "LineString" or line.length <= 0:
+            continue
+        nsteps = max(1, math.ceil(line.length / resolution * 1.25))
+        nsteps = min(nsteps, 30000)
+        radius = max(1, min(5, round(rule.buffer_m / resolution)))
+        samples = []
+        for i in range(nsteps + 1):
+            if i % 1024 == 0:
+                _check(cancelled)
+            point = line.interpolate(i / nsteps, normalized=True)
+            ix = int((point.x - bounds[0]) / resolution)
+            iz = int((bounds[3] - point.y) / resolution)
+            if 0 <= ix < heights.shape[1] and 0 <= iz < heights.shape[0]:
+                elevation = int(heights[iz, ix])
+                measured = None
+                if point.has_z and np.isfinite(point.z):
+                    measured = int(round(base_y + (point.z - zref) /
+                                         resolution * vertical_scale))
+                samples.append((i, ix, iz, elevation, measured, int(surfaces[iz, ix]) == WATER))
+        if len(samples) < 2:
+            continue
+        clearance = max(3, round(4 / resolution))
+        first, last = samples[0][3], samples[-1][3]
+        highest_water = max((p[3] for p in samples if p[5]), default=min(first, last))
+        deck = max(first, last, highest_water + clearance)
+        # Explicit measured bridge Z may be higher than the inferred bank span.
+        deck = max(deck, max((p[4] for p in samples if p[4] is not None), default=deck))
+        deck_columns = {}
+        rail_cells = {}
+        piers = []
+        for ordinal, (i, ix, iz, terrain_y, measured, wet) in enumerate(samples):
+            # One block rise per step at approaches prevents a suspended deck
+            # with unwalkable vertical walls at both abutments.
+            approach = min(deck, first + ordinal, last + len(samples) - 1 - ordinal)
+            y = max(terrain_y + 1 if not wet else terrain_y + clearance,
+                    min(deck, approach))
+            if measured is not None:
+                y = max(y, measured)
+            x, z = extras.x0 + ix, extras.z0 + iz
+            travel = (samples[min(ordinal + 1, len(samples) - 1)][1] -
+                      samples[max(ordinal - 1, 0)][1],
+                      samples[min(ordinal + 1, len(samples) - 1)][2] -
+                      samples[max(ordinal - 1, 0)][2])
+            for dz in range(-radius, radius + 1):
+                for dx in range(-radius, radius + 1):
+                    if dx * dx + dz * dz > (radius + .2) ** 2:
+                        continue
+                    # Do not put a wall across the centre of a one-block path.
+                    perimeter = radius > 1 and dx * dx + dz * dz >= (radius - .55) ** 2
+                    cell = (x + dx, z + dz)
+                    old = deck_columns.get(cell)
+                    if old is None or y > old[0]:
+                        deck_columns[cell] = (y, perimeter)
+                    elif y == old[0]:
+                        deck_columns[cell] = (y, old[1] and perimeter)
+            if rule.category == "railways":
+                rail_cells[(x, z)] = (y, RAIL_EW if abs(travel[0]) > abs(travel[1]) else 20)
+            if ordinal % 12 == 0 and y - terrain_y >= 3:
+                piers.append((x, z, terrain_y - (6 if wet else 0), y))
+            made += 1
+        # Stage all deck/air blocks before any rail or parapet. Otherwise a
+        # neighbouring sample would erase the previously written track.
+        for (x, z), (y, perimeter) in deck_columns.items():
+            extras.set(x, y - 1, z, STONE_BRICKS)
+            extras.set(x, y, z, SPRUCE_PLANKS if rule.material.endswith("planks") else COBBLE)
+            for dy in (1, 2, 3):
+                extras.set(x, y + dy, z, AIR)
+        for x, z, foundation, y in piers:
+            for yy in range(foundation, y):
+                extras.set(x, yy, z, STONE_BRICKS)
+        for (x, z), (y, perimeter) in deck_columns.items():
+            if perimeter and (x + z) % 2 == 0:
+                extras.set(x, y + 1, z, STONE_BRICKS)
+        for (x, z), (y, rail) in rail_cells.items():
+            if (x, z) in deck_columns:
+                extras.set(x, deck_columns[(x, z)][0] + 1, z, rail)
+    return made
 
 
 def _triangles(polygon):
@@ -757,9 +920,11 @@ def _building_material(name, roof=False):
 
 
 def _add_building(feature, extras, elevation, bounds, resolution, zref, base_y, vertical_scale, warnings, cancelled,
-                  color_materials=None, color_valid=None):
+                  color_materials=None, color_valid=None, *, facade_details=False,
+                  interior_details=True, seed=7139, decorations=None, terrain_depth=0):
     import numpy as np
     from shapely.geometry import Polygon
+    from .architecture import infer_building, decorate_footprint, decorate_vertical_wall
     geometry = feature["geometry"]
     attrs = feature["properties"]
     name = str(_property(attrs, "OBJEKTART", "type", default="")) + " " + feature["layer"]
@@ -771,6 +936,11 @@ def _add_building(feature, extras, elevation, bounds, resolution, zref, base_y, 
         if polygon.geom_type != "Polygon":
             continue
         coords = np.asarray(polygon.exterior.coords)
+        span = max(float(np.ptp(coords[:, 0])), float(np.ptp(coords[:, 1])))
+        z_span = float(np.ptp(coords[:, 2])) if coords.shape[1] >= 3 else 0
+        likely_height = explicit_height or (z_span if z_span > 2 else 8.)
+        footprint = float(polygon.area) if polygon.area > 1 else span * min(18, max(5, span / 3))
+        grammar = infer_building(footprint, likely_height, name)
         surface_3d = coords.shape[1] >= 3 and (
             feature.get("surface_3d", False) or explicit_height is None or
             any(word in _normal(feature["layer"]) for word in ("roof", "dach", "wall", "fassade", "solid")) or
@@ -780,9 +950,30 @@ def _add_building(feature, extras, elevation, bounds, resolution, zref, base_y, 
                 normal = np.cross(triangle[1] - triangle[0], triangle[2] - triangle[0])
                 roof = abs(normal[2]) > np.linalg.norm(normal[:2]) * .35
                 _voxel_triangle(triangle, extras, bounds, resolution, zref, base_y,
-                                vertical_scale, _building_material(name, roof), cancelled,
+                                vertical_scale, (_building_material(name, True) if roof else
+                                                 grammar.cladding if facade_details else _building_material(name)),
+                                cancelled,
                                 color_materials if roof else None, color_valid if roof else None)
                 count += 1
+            if facade_details:
+                if z_span / resolution * vertical_scale >= 4 and polygon.area < resolution ** 2:
+                    panes = decorate_vertical_wall(extras, polygon, bounds, resolution, zref, base_y,
+                                                   vertical_scale, grammar, seed)
+                    if decorations is not None:
+                        decorations["facade_panes"] += panes
+                elif polygon.area >= 7 * resolution ** 2:
+                    footprint_mask = _mask(polygon, bounds, resolution, elevation.shape)
+                    if footprint_mask is not None:
+                        rs, cs, mask = footprint_mask
+                        terrain_m = float(np.median(elevation[rs, cs][mask]))
+                        terrain_y = round(base_y + (terrain_m - zref) / resolution * vertical_scale)
+                        roof_y = round(base_y + (float(coords[:, 2].max()) - zref) /
+                                       resolution * vertical_scale)
+                        stats = decorate_footprint(extras, footprint_mask, terrain_y, roof_y, grammar,
+                                                   interiors=interior_details, seed=seed,
+                                                   terrain_depth=terrain_depth)
+                        if decorations is not None:
+                            decorations.update(stats)
         else:
             # Documented 2.5D fallback for footprints, never labelled as a LoD2 roof.
             mask_result = _mask(polygon, bounds, resolution, elevation.shape)
@@ -811,8 +1002,17 @@ def _add_building(feature, extras, elevation, bounds, resolution, zref, base_y, 
                                     (b[0], b[1], ground + height), (a[0], a[1], ground + height)])
                     for triangle in _triangles(wall):
                         _voxel_triangle(triangle, extras, bounds, resolution, zref, base_y,
-                                        vertical_scale, _building_material(name), cancelled)
+                                        vertical_scale, grammar.cladding if facade_details else _building_material(name),
+                                        cancelled)
                         count += 1
+            if facade_details:
+                ground_y = round(base_y + (ground - zref) / resolution * vertical_scale)
+                roof_y = round(base_y + (ground + height - zref) / resolution * vertical_scale)
+                stats = decorate_footprint(extras, mask_result, ground_y, roof_y, grammar,
+                                           interiors=interior_details, seed=seed,
+                                           terrain_depth=terrain_depth)
+                if decorations is not None:
+                    decorations.update(stats)
     return count
 
 
@@ -993,8 +1193,23 @@ def process_project(project: dict, data_dir: Path, output_dir: Path,
     if not math.isfinite(resolution) or not .5 <= resolution <= 32 or not .1 <= vertical_scale <= 10:
         raise ValueError("Blockgröße muss 0,5–32 m betragen; Höhenfaktor 0,1–10.")
     nx, ny = math.ceil((bounds[2] - bounds[0]) / resolution), math.ceil((bounds[3] - bounds[1]) / resolution)
-    if nx < 2 or ny < 2 or nx * ny > 1_048_576 or max(nx, ny) > 4096:
-        raise ValueError("Ausschnitt muss mindestens 2 × 2 und höchstens 1.048.576 Oberflächenblöcke umfassen.")
+    if nx < 2 or ny < 2 or nx * ny > 4096 * 4096 or max(nx, ny) > 4096:
+        raise ValueError("Ausschnitt muss mindestens 2 × 2 und höchstens 4096 × 4096 Blöcke umfassen.")
+    detail_mode = project.get("detail_mode", "adventure")
+    if detail_mode not in ("classic", "lush", "adventure"):
+        raise ValueError("Unbekannter Procedural-Detailmodus.")
+    forest_density = float(project.get("forest_density", 1.))
+    if not math.isfinite(forest_density) or not .25 <= forest_density <= 2:
+        raise ValueError("Walddichte muss zwischen 0,25 und 2 liegen.")
+    world_seed = int(project.get("world_seed", 7139))
+    if not 0 <= world_seed <= 2147483647:
+        raise ValueError("Der Welt-Seed muss zwischen 0 und 2147483647 liegen.")
+    game_mode = project.get("game_mode", "creative")
+    if game_mode not in ("creative", "survival"):
+        raise ValueError("Spielmodus muss Kreativ oder Survival sein.")
+    rtx_export = bool(project.get("rtx_export", False))
+    if rtx_export and "bedrock" not in project.get("export_formats", ["bedrock", "java"]):
+        raise ValueError("Ein RTX-Export erfordert auch die Bedrock-Welt.")
     bounds = (bounds[0], bounds[3] - ny * resolution, bounds[0] + nx * resolution, bounds[3])
     if not -48 <= base_y <= 200 or not 1 <= depth <= 64 or base_y - depth < -64:
         raise ValueError("Basisniveau oder Untergrundtiefe liegt außerhalb des unterstützten Höhenbereichs.")
@@ -1145,33 +1360,6 @@ def process_project(project: dict, data_dir: Path, output_dir: Path,
         for category_index, category in enumerate(categories):
             _check(cancelled)
             progress(12 + category_index * 6, f"{category}: Geometrien verarbeiten")
-            if category == "buildings":
-                # Add forest after roads and before buildings: no tree trunks in roads,
-                # and real building faces take precedence over generated vegetation.
-                spacing = max(2, int(round(7 / resolution)))
-                for iz in range(0, ny, spacing):
-                    _check(cancelled)
-                    for ix in range(0, nx, spacing):
-                        kind = int(tree_kinds[iz, ix])
-                        minimum_height = .5 if kind in (3, 5) else 2
-                        if (forest_mask[iz, ix] and not tree_exclusion[iz, ix]
-                                and (canopy_height is None or not np.isfinite(canopy_height[iz, ix]) or canopy_height[iz, ix] >= minimum_height)):
-                            height_m = tree_height(ix, iz)
-                            if kind in (3, 5):
-                                # Shrubs/vines are low vegetation, not tall trees.
-                                h = max(1, int(round(min(height_m or 1.5, 3) / resolution * vertical_scale)))
-                                for dy in range(1, h + 1):
-                                    extras.set(extras.x0 + ix, int(heights[iz, ix]) + dy, extras.z0 + iz, OAK_LEAVES)
-                            else:
-                                conifer = kind == 2 or (kind == 0 and (ix * 31 + iz * 17) % 5 < 2)
-                                if kind == 0 and broadleaf_probability is not None and np.isfinite(broadleaf_probability[iz, ix]):
-                                    sample = (ix * 73856093 ^ iz * 19349663) % 100
-                                    conifer = sample >= broadleaf_probability[iz, ix]
-                                    counts["trees_with_forest_mix"] += 1
-                                _tree(extras, ix, iz, heights[iz, ix], resolution, vertical_scale,
-                                      spruce=conifer,
-                                      height_m=height_m or (4 if kind == 4 else None))
-                            counts["forest_trees"] += 1
             if category == "semantics" and scene is None:
                 import itertools
                 from shapely.geometry import shape
@@ -1230,6 +1418,19 @@ def process_project(project: dict, data_dir: Path, output_dir: Path,
                         continue
                     if "Line" in geometry.geom_type:
                         geometry = geometry.buffer(max(rule.buffer_m, resolution * .55), cap_style=2)
+                    if rule.class_name in ("road_bridge", "rail_bridge"):
+                        made = _add_bridge(feature, rule, extras, heights, surfaces, bounds,
+                                           resolution, zref, base_y, vertical_scale, cancelled)
+                        if made:
+                            counts["bridge_spans"] += 1
+                            counts["bridge_deck_samples"] += made
+                        footprint = _mask(geometry.intersection(aoi), bounds, resolution, (ny, nx))
+                        if footprint:
+                            rs, cs, mask = footprint
+                            tree_exclusion[rs, cs][mask] = True
+                            protected[rs, cs][mask] = True
+                            forest_mask[rs, cs][mask] = False
+                        continue
                     if rule.preserve_z and feature["geometry"].has_z:
                         _semantic_elevated(feature["geometry"], rule, extras, bounds, resolution, zref,
                                            base_y, vertical_scale, block, cancelled)
@@ -1242,6 +1443,9 @@ def process_project(project: dict, data_dir: Path, output_dir: Path,
                     if result:
                         rs, cs, mask = result
                         selected = mask & (rule.priority >= semantic_priority[rs, cs])
+                        if rule.class_name in ("wall", "dry_stone_wall") and rule.height_m:
+                            _extrude_symbolic_wall(extras, heights, rs, cs, selected, rule,
+                                                   resolution, vertical_scale, block, cancelled)
                         surfaces[rs, cs][selected] = block
                         semantic_priority[rs, cs][selected] = rule.priority
                         protected[rs, cs][selected] = rule.protect_color
@@ -1258,10 +1462,24 @@ def process_project(project: dict, data_dir: Path, output_dir: Path,
                     continue
                 counts[category] += 1
                 if category == "buildings":
+                    decoration_counts = Counter()
                     counts["building_triangles"] += _add_building(feature, extras, elevation, bounds, resolution,
                                                                   zref, base_y, vertical_scale, warnings, cancelled,
                                                                   photo_materials if color_roofs else None,
-                                                                  photo.valid if color_roofs else None)
+                                                                  photo.valid if color_roofs else None,
+                                                                  facade_details=project.get("facade_details", True)
+                                                                  and detail_mode != "classic",
+                                                                  interior_details=detail_mode == "adventure",
+                                                                  seed=world_seed, decorations=decoration_counts,
+                                                                  terrain_depth=depth)
+                    counts.update(decoration_counts)
+                    footprint = _mask(force_2d(feature["geometry"]).intersection(aoi),
+                                      bounds, resolution, (ny, nx))
+                    if footprint:
+                        rs, cs, mask = footprint
+                        tree_exclusion[rs, cs][mask] = True
+                        protected[rs, cs][mask] = True
+                        forest_mask[rs, cs][mask] = False
                     continue
                 geometry = force_2d(geometry)
                 if not geometry.is_valid:
@@ -1273,7 +1491,7 @@ def process_project(project: dict, data_dir: Path, output_dir: Path,
                         ix, iz = int((point.x - bounds[0]) / resolution), int((bounds[3] - point.y) / resolution)
                         if 0 <= ix < nx and 0 <= iz < ny:
                             _tree(extras, ix, iz, heights[iz, ix], resolution, vertical_scale, spruce=True,
-                                  height_m=tree_height(ix, iz))
+                                  height_m=tree_height(ix, iz), seed=world_seed, classic=detail_mode == "classic")
                     continue
                 block = GRASS
                 if category == "roads":
@@ -1320,6 +1538,40 @@ def process_project(project: dict, data_dir: Path, output_dir: Path,
                     tree_exclusion[rs, cs][mask] = protected[rs, cs][mask]
                     if category == "landcover" and ("wald" in name or "forest" in name):
                         forest_mask[rs, cs][mask] = True
+        from .worldgen import hash2
+        # Jitter inside low-discrepancy cells avoids the artificial tree grid;
+        # spacing adapts to the output footprint to bound sparse RAM use.
+        spacing = max(2, int(round(7 / resolution)))
+        if detail_mode != "classic":
+            spacing = max(spacing, math.ceil(math.sqrt(nx * ny / (40000 * min(1.5, forest_density)))))
+        for iz0 in range(0, ny, spacing):
+            _check(cancelled)
+            for ix0 in range(0, nx, spacing):
+                seed_at = hash2(ix0 // spacing, iz0 // spacing, world_seed)
+                if detail_mode != "classic" and (seed_at >> 7) % 100 >= min(100, 75 * forest_density):
+                    continue
+                ix = min(nx - 1, ix0 + ((seed_at >> 8) % spacing)) if detail_mode != "classic" else ix0
+                iz = min(ny - 1, iz0 + ((seed_at >> 17) % spacing)) if detail_mode != "classic" else iz0
+                kind = int(tree_kinds[iz, ix])
+                minimum_height = .5 if kind in (3, 5) else 2
+                if not (forest_mask[iz, ix] and not tree_exclusion[iz, ix]
+                        and (canopy_height is None or not np.isfinite(canopy_height[iz, ix])
+                             or canopy_height[iz, ix] >= minimum_height)):
+                    continue
+                height_m = tree_height(ix, iz)
+                if kind in (3, 5):
+                    h = max(1, int(round(min(height_m or 1.5, 3) / resolution * vertical_scale)))
+                    for dy in range(1, h + 1):
+                        extras.set(extras.x0 + ix, int(heights[iz, ix]) + dy, extras.z0 + iz, OAK_LEAVES)
+                else:
+                    conifer = kind == 2 or (kind == 0 and (ix * 31 + iz * 17) % 5 < 2)
+                    if kind == 0 and broadleaf_probability is not None and np.isfinite(broadleaf_probability[iz, ix]):
+                        conifer = (seed_at % 100) >= broadleaf_probability[iz, ix]
+                        counts["trees_with_forest_mix"] += 1
+                    _tree(extras, ix, iz, heights[iz, ix], resolution, vertical_scale,
+                          spruce=conifer, height_m=height_m or (4 if kind == 4 else None),
+                          seed=world_seed, classic=detail_mode == "classic")
+                counts["forest_trees"] += 1
         photo_columns = np.zeros((ny, nx), dtype=bool)
         if photo is not None:
             families = {
@@ -1338,6 +1590,24 @@ def process_project(project: dict, data_dir: Path, output_dir: Path,
                     protected[selected] = False
             photo_columns = photo.valid & ~protected
             surfaces[photo_columns] = photo_materials[photo_columns]
+        from .worldgen import DetailSettings, water_depth_grid, add_cave_entrance
+        water_depths = None
+        actual_bathymetry = False
+        if detail_mode != "classic":
+            bathymetry_depths = None
+            if paths.get("bathymetry") and (surfaces == WATER).any():
+                bathy = _read_height_grid(paths["bathymetry"], bounds, resolution, (ny, nx),
+                                          warnings, cancelled, receipts)
+                bathymetry_depths = (elevation - bathy) / resolution * vertical_scale
+                actual_bathymetry = bool(np.any(np.isfinite(bathymetry_depths) &
+                                                (bathymetry_depths >= 1) & (surfaces == WATER)))
+                del bathy
+            water_depths = water_depth_grid(surfaces, max_depth=32, bathymetry_depths=bathymetry_depths)
+        detail = DetailSettings(mode=detail_mode, water_depths=water_depths,
+                                forest_mask=forest_mask, exclusion_mask=tree_exclusion | protected,
+                                seed=world_seed)
+        cave_entrance = (add_cave_entrance(extras, heights, surfaces, detail.exclusion_mask, depth,
+                                          seed=world_seed) if detail_mode == "adventure" else False)
         if extras.clipped_vertical:
             raise ValueError(f"{extras.clipped_vertical:,} Gebäudepunkte/Baumblöcke liegen außerhalb Y=-64…319. "
                              "Bitte Höhenfaktor verringern oder größere Blockgröße wählen.")
@@ -1355,15 +1625,26 @@ def process_project(project: dict, data_dir: Path, output_dir: Path,
         world_slug = re.sub(r"[^a-z0-9_-]+", "-", _normal(project.get("name", "Welt"))).strip("-_")[:64] or "welt"
         world_folder = f"GeoCraft-{world_slug}-{token}"
         world = staging / world_folder
-        world_info = write_world(world, str(project.get("name", "GeoCraft-Welt")), heights, surfaces, extras,
-                                 terrain_depth=depth, progress=lambda f, m: progress(65 + f * (13 if bedrock_enabled else 27), m), cancelled=cancelled)
+        world_info = None
+        if java_enabled:
+            world_info = write_world(world, str(project.get("name", "GeoCraft-Welt")), heights, surfaces, extras,
+                                     terrain_depth=depth, detail=detail, game_mode=game_mode,
+                                     progress=lambda f, m: progress(65 + f * (13 if bedrock_enabled else 27), m),
+                                     cancelled=cancelled)
+            chosen_spawn = world_info["spawn"]
+        else:
+            # A Bedrock-only 4096 world must not serialize 65,536 unnecessary
+            # Java chunks merely to obtain its spawn coordinates.
+            from .bedrock import _spawn
+            chosen_spawn = _spawn(heights, surfaces, extras)
         bedrock_world, bedrock_info = None, None
         if bedrock_enabled:
             from .bedrock import write_bedrock_world, package_bedrock_world
             bedrock_world = staging / (world_folder + "-Bedrock")
             progress(79, "Bedrock-Welt für den Unterricht schreiben")
             bedrock_info = write_bedrock_world(bedrock_world, str(project.get("name", "GeoCraft-Welt")),
-                heights, surfaces, extras, terrain_depth=depth, spawn=world_info["spawn"],
+                heights, surfaces, extras, terrain_depth=depth, spawn=chosen_spawn, detail=detail,
+                game_mode=game_mode,
                 progress=lambda f, m: progress(79 + f * 13, m), cancelled=cancelled)
         progress(93, "Vorschau und Metadaten erzeugen")
         im = _preview(staging / "preview.png", elevation, surfaces, extras, heights, demo)
@@ -1375,7 +1656,8 @@ def process_project(project: dict, data_dir: Path, output_dir: Path,
             from PIL import Image
             Image.fromarray(np.asarray([p[2] for p in PALETTE], dtype=np.uint8)[visible_materials]).save(staging / "materials.png")
         from PIL import Image
-        im.resize((64, 64), Image.Resampling.LANCZOS).save(world / "icon.png")
+        if java_enabled:
+            im.resize((64, 64), Image.Resampling.LANCZOS).save(world / "icon.png")
         if bedrock_world is not None:
             im.convert("RGB").resize((256, 256), Image.Resampling.LANCZOS).save(bedrock_world / "world_icon.jpeg", quality=90)
         metadata = {
@@ -1385,6 +1667,20 @@ def process_project(project: dict, data_dir: Path, output_dir: Path,
             "resolution_m": resolution, "vertical_scale": vertical_scale,
             "elevation_min_m": zref, "elevation_max_m": float(elevation.max()),
             "base_y": base_y, "terrain_depth": depth,
+            "game_mode": game_mode,
+            "procedural": {
+                "mode": detail_mode, "seed": world_seed, "forest_density": forest_density,
+                "facade_details": bool(project.get("facade_details", True)),
+                "water_columns": int((surfaces == WATER).sum()),
+                "max_underwater_depth_blocks": int(water_depths.max()) if water_depths is not None else 3,
+                "bathymetry_used": actual_bathymetry, "cave_entrance": cave_entrance,
+                "method": "deterministic chunk-local stratigraphy, mineable ore pockets, caves, aquatic habitats, plants and structures",
+                "disclaimer": "Unbeobachtete Unterwasserböden, Rohstoffadern, Höhlen, Fenster und Innenräume sind synthetisch.",
+            },
+            "rtx": {
+                "experimental": bool(rtx_export), "rendering": "Bedrock Windows Ray Tracing, RTX GPU required",
+                "pack": "GeoCraft-RTX-PBR" if rtx_export else None,
+            },
             "coordinate_mapping": {"x": "(E - xmin) / resolution - floor(width / 2)",
                                    "z": "(ymax - N) / resolution - floor(height / 2)",
                                    "y": "base_y + (H - elevation_min_m) / resolution * vertical_scale"},
@@ -1413,10 +1709,12 @@ def process_project(project: dict, data_dir: Path, output_dir: Path,
             "world_folder": world_folder if java_enabled else None,
             "method": "FME-independent raster and 3-D surface voxelisation; not a bit-identical FME export",
             "limitations": ["Ohne FME-Referenzausgabe keine bestätigte Ergebnisgleichheit.",
-                "Gebäudeflächen werden voxelisiert; reine 2D-Grundrisse werden dokumentiert extrudiert.",
-                "Wasser folgt dem DTM; keine zusätzliche hydrologische Nivellierung.",
-                "TLM-Straßen und Bahnlinien werden auf das DTM gelegt; keine eigenständige Tunnel-/Brückenmodellierung.",
-                "Vegetationsstandorte werden im 7-m-Raster aus CHM und Vektorklassen abgeleitet; keine Einzelbaumvermessung.",
+                "Fassaden, Fenster und Inneneinrichtung sind regelbasierte Annäherungen, keine erhobenen Gebäudedaten.",
+                "Brückendecks nutzen TLM-Strukturklassen; fehlende Höhen werden über Gewässer und Terrain angenähert.",
+                "Wasserstände folgen dem DTM; Tiefen ohne bathymetrische Daten sind keine Vermessung.",
+                "Unterirdische Höhlen und künstliche Eingänge sind reine Spielweltelemente.",
+                "Survival ist nur innerhalb des gewählten Ausschnitts sinnvoll; ausserhalb liegt Leere.",
+                "Baumarten und Kronen sind CHM- und Waldmischungs-gesteuerte synthetische Einzelobjekte.",
                 "Luftbildfarben werden an verfügbare Blockmaterialien angenähert; Vegetationsdächer und Schatten bleiben im Bild enthalten.",
                 "swissIMAGE ist kein garantiert landesweit aktuelles Sommermosaik; Aufnahmejahre werden je Quelle dokumentiert.",
                 "Kein direkter DWG-/ACIS-Import. Java 1.20.4 und Bedrock 1.20.50+; Import in der Schulversion zusätzlich prüfen."],
@@ -1441,21 +1739,28 @@ def process_project(project: dict, data_dir: Path, output_dir: Path,
                        "\nVerwendete Dateien und Methode: geocraft-metadata.json.\n" +
                        ("Dies ist eine frei erzeugte Demo, keine Vermessung eines realen Ortes.\n" if demo else
                         "Bei Weitergabe der Welt sind zusätzlich die Quellenangaben lokal importierter Dateien zu erhalten.\n"))
-        (world / "SOURCES.txt").write_text(source_text, encoding="utf-8")
+        if java_enabled:
+            (world / "SOURCES.txt").write_text(source_text, encoding="utf-8")
         (staging / "metadata.json").write_text(json.dumps(metadata, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
-        (world / "geocraft-metadata.json").write_text(json.dumps(metadata, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
-        (world / "IMPORT.txt").write_text("Minecraft Java Edition 1.20.4 oder eine neuere kompatible Java-Version.\n"
-            "Diesen Ordner in %APPDATA%\\.minecraft\\saves kopieren.\n"
-            "Vorhandene Welten werden von GeoCraft nicht verändert.\n"
-            "Das Gebiet endet an der gewählten Ausdehnung; außerhalb liegt eine leere Welt.\n", encoding="utf-8")
+        if java_enabled:
+            (world / "geocraft-metadata.json").write_text(json.dumps(metadata, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+            (world / "IMPORT.txt").write_text("Minecraft Java Edition 1.20.4 oder eine neuere kompatible Java-Version.\n"
+                "Diesen Ordner in %APPDATA%\\.minecraft\\saves kopieren.\n"
+                "Vorhandene Welten werden von GeoCraft nicht verändert.\n"
+                "Spielmodus: " + game_mode + ".\n"
+                "Das Gebiet endet an der gewählten Ausdehnung; außerhalb liegt eine leere Welt.\n", encoding="utf-8")
         if bedrock_world is not None:
             (bedrock_world / "SOURCES.txt").write_text(source_text, encoding="utf-8")
             (bedrock_world / "geocraft-metadata.json").write_text(json.dumps(metadata, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
             (bedrock_world / "IMPORT.txt").write_text(
                 "Diese .mcworld über Spielen > Importieren in Minecraft Education oder durch Öffnen in Bedrock importieren.\n"
                 "Formatziel: Bedrock 1.20.50 oder kompatible neuere Education-Version.\n"
-                "Die Welt enthält keine Mods, keine Behavior Packs und keine experimentellen Funktionen.\n"
-                "Kreativmodus, friedliche Schwierigkeit und festes Tageslicht sind voreingestellt.\n"
+                "Die normale Welt enthält keine Mods, Behavior Packs oder experimentellen Funktionen.\n"
+                "Spielmodus: " + game_mode + ".\n"
+                + ("Survival: Schwierigkeit einfach, Mobs und Tag-Nacht-Zyklus aktiviert.\n"
+                   if game_mode == "survival" else
+                   "Kreativmodus: friedliche Schwierigkeit und festes Tageslicht.\n")
+                + "Ausserhalb des gewählten Gebiets liegt eine leere Welt.\n"
                 "Vor der Unterrichtsstunde den Import auf einem Schulgerät mit der tatsächlich eingesetzten Version prüfen.\n",
                 encoding="utf-8")
         progress(97, "Welt als ZIP verpacken")
@@ -1465,18 +1770,22 @@ def process_project(project: dict, data_dir: Path, output_dir: Path,
                     _check(cancelled)
                     if path.is_file():
                         archive.write(path, Path(world_folder) / path.relative_to(world))
-        else:
-            # The shared Java writer supplied a matching safe spawn during
-            # staging, but only the requested edition is published.
-            shutil.rmtree(world)
         if bedrock_world is not None:
             progress(98, "Unterrichtswelt als .mcworld verpacken")
             package_bedrock_world(bedrock_world, staging / "world.mcworld", cancelled=cancelled)
+            if rtx_export:
+                from .rtx import build_rtx_pack, package_mcpack
+                progress(99, "Experimentelle RTX-Variante mit eigenem PBR-Paket erstellen")
+                pack = build_rtx_pack(bedrock_world, world_seed)
+                package_bedrock_world(bedrock_world, staging / "world-rtx.mcworld", cancelled=cancelled)
+                package_mcpack(Path(pack["pack_path"]), staging / "geocraft-rtx.mcpack")
         _check(cancelled)
         staging.rename(committed)
         result = {"world_dir": str(committed / world_folder) if java_enabled else None,
                   "world_zip": str(committed / "world.zip") if java_enabled else None,
                   "world_mcworld": str(committed / "world.mcworld") if bedrock_world is not None else None,
+                  "world_rtx_mcworld": str(committed / "world-rtx.mcworld") if rtx_export else None,
+                  "rtx_mcpack": str(committed / "geocraft-rtx.mcpack") if rtx_export else None,
                   "bedrock_world": str(committed / bedrock_world.name) if bedrock_world is not None else None,
                   "preview": str(committed / "preview.png"), "metadata_path": str(committed / "metadata.json"),
                   "isometric": str(committed / "isometric.png"),

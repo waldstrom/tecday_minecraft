@@ -176,7 +176,7 @@ def test_map_endpoint_distinguishes_input_and_service_errors(client, monkeypatch
     {"name": "   "},
     {"bbox_lv95": [2631000, 1267000, 2630000, 1267256]},
     {"bbox_lv95": [7.5, 47.5, 7.6, 47.6]},
-    {"bbox_lv95": [2630000, 1267000, 2633000, 1270000], "resolution": 1},
+    {"bbox_lv95": [2630000, 1267000, 2635000, 1270000], "resolution": 1},
     {"resolution": 0},
     {"terrain_depth": 65},
     {"base_y": -48, "terrain_depth": 64},
