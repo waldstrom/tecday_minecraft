@@ -89,3 +89,22 @@ def sha256_file(path: Path) -> str:
         for chunk in iter(lambda: source.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def source_window(source, crs, transform, shape):
+    """Intersection in destination pixels, conservatively rounded at tile seams."""
+    from rasterio.crs import CRS
+    from rasterio.warp import transform_bounds
+    from rasterio.windows import Window, from_bounds
+
+    extent = source.bounds
+    if CRS.from_user_input(crs) != CRS.from_epsg(2056):
+        extent = transform_bounds(crs, "EPSG:2056", *extent, densify_pts=41)
+    win = from_bounds(*extent, transform=transform)
+    # One guard pixel covers floating point edges; GDAL decides actual validity.
+    c0 = max(0, math.floor(win.col_off) - 1)
+    r0 = max(0, math.floor(win.row_off) - 1)
+    c1 = min(shape[1], math.ceil(win.col_off + win.width) + 1)
+    r1 = min(shape[0], math.ceil(win.row_off + win.height) + 1)
+    if c0 < c1 and r0 < r1:
+        return Window(c0, r0, c1 - c0, r1 - r0)

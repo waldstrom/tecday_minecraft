@@ -33,11 +33,11 @@ const PATH_FIELDS = [
 ];
 const DATASET_KEYS = ["dem", "orthophoto", "vegetation", "forest_mix", "habitat", "buildings", "tlm", "surface", "bathymetry"];
 const EDITABLE_IDS = ["project-name", "center-x", "center-y", "area-width", "area-height", "resolution", "vertical-scale", "base-y", "terrain-depth", "color-mode", "material-palette", "orthophoto-year", "color-roofs", ...DATASET_KEYS.map((key) => `dataset-${key}`)];
-EDITABLE_IDS.push("detail-mode", "forest-density", "world-seed", "facade-details", "game-mode", "rtx-export");
+EDITABLE_IDS.push("relief-mode", "edition", "detail-mode", "forest-density", "world-seed", "facade-details", "game-mode", "rtx-export");
 const FORM_DEFAULTS = {
   "project-name": "Meine Welt", "center-x": 2630500, "center-y": 1267500,
   "area-width": 512, "area-height": 512, resolution: 2, "vertical-scale": 1,
-  "base-y": 48, "terrain-depth": 40, "color-mode": "orthophoto",
+  "relief-mode": "auto", edition: "both", "base-y": 48, "terrain-depth": 40, "color-mode": "orthophoto",
   "material-palette": "balanced", "orthophoto-year": "",
   "detail-mode": "adventure", "forest-density": 1, "world-seed": 7139,
   "game-mode": "creative",
@@ -111,7 +111,8 @@ function setControls() {
   $("download-button").disabled = locked || !selectedAssets().length;
   $("open-output").disabled = state.busy;
   $("process-button").textContent = locked && jobActive() ? "Auftrag läuft …" : "Nur vorhandene Daten verarbeiten ↗";
-  $("workflow-button").textContent = locked && jobActive() ? "Deine Welt entsteht …" : "Daten laden & beide Welten erzeugen ↗";
+  $("workflow-button").textContent = locked && jobActive() ? "Deine Welt entsteht …" : "Daten laden & Welt erzeugen ↗";
+  $("rtx-export").disabled = locked || $("edition").value === "java";
   $("demo-button").textContent = state.busy ? "Bitte warten …" : "Offline-Demo ausprobieren ↗";
 }
 async function action(work) {
@@ -123,10 +124,10 @@ async function action(work) {
   catch (error) { notice(messageOf(error), "error"); $("global-notice").scrollIntoView({behavior: "smooth", block: "nearest"}); }
   finally { state.busy = false; setControls(); }
 }
-function markDirty() {
-  state.dirty = true;
+function markDirty(invalidatePlan = true) {
+  state.dirty = true; $("relief-readout").textContent = "";
   $("save-status").textContent = state.project ? "Ungespeicherte Änderungen" : "Noch nicht gespeichert";
-  if (state.plan) { state.plan = null; $("download-plan").hidden = true; }
+  if (invalidatePlan && state.plan) { state.plan = null; $("download-plan").hidden = true; }
   if (state.previewProject) hidePreview();
   updateSummary();
 }
@@ -153,6 +154,7 @@ function payload() {
   return {
     name: $("project-name").value.trim(), bbox_lv95: [x - w / 2, y - h / 2, x + w / 2, y + h / 2],
     resolution: number("resolution"), vertical_scale: number("vertical-scale"),
+    relief_mode: $("relief-mode").value || "auto",
     base_y: number("base-y"), terrain_depth: number("terrain-depth"),
     datasets: DATASET_KEYS.filter((key) => $(`dataset-${key}`).checked),
     color_mode: $("color-mode").value, material_palette: $("material-palette").value,
@@ -164,7 +166,7 @@ function payload() {
     facade_details: $("facade-details").checked,
     game_mode: $("game-mode").value,
     rtx_export: $("rtx-export").checked,
-    export_formats: ["bedrock", "java"],
+    export_formats: ["bedrock", "java"].includes($("edition").value) ? [$("edition").value] : ["bedrock", "java"],
     semantic_sources: state.semanticSources,
     demo: state.project?.demo || false,
   };
@@ -177,20 +179,24 @@ function updateSummary() {
   $("fact-area").textContent = areaText;
   $("fact-grid").textContent = gridText;
   $("build-size").textContent = `${gridText} Blöcke`;
-  $("build-detail").textContent = `${areaText} · Bedrock & Java`;
+  const editions = {bedrock:"Bedrock / Education", java:"Java", both:"Bedrock & Java"}[$("edition").value] || "Bedrock & Java";
+  $("workflow-java").hidden = $("edition").value === "bedrock";
+  $("workflow-bedrock").hidden = $("edition").value === "java";
+  $("build-detail").textContent = `${areaText} · ${editions}`;
   const nx = valid ? Math.ceil(w / r) : 0, nz = valid ? Math.ceil(h / r) : 0;
   const exceeds = nx > 4096 || nz > 4096, large = nx > 1024 || nz > 1024;
   $("grid-warning").hidden = !valid || (!exceeds && !large);
   $("grid-warning").textContent = exceeds
     ? "Über dem Limit von 4 096 × 4 096 Blöcken. Ausschnitt verkleinern oder grössere Blöcke wählen."
     : "High-End-Modus: sehr viele Chunks, grosse Datenmengen und lange Verarbeitung. Auf einem starken PC und mit ausreichend freiem Speicher ausführen.";
-  const chunks = Math.ceil(nx / 16) * Math.ceil(nz / 16), complex = nx * nz > 1024 * 1024;
+  const axisChunks = n => Math.floor((n - 1 - Math.floor(n / 2)) / 16) - Math.floor(-Math.floor(n / 2) / 16) + 1;
+  const chunks = axisChunks(nx) * axisChunks(nz), complex = nx * nz > 1024 * 1024;
   const mood = {classic:"Geodaten",lush:"Wald & Wasser",adventure:"Wald, Höhlen, Wasser & Gebäude"}[$("detail-mode").value];
   $("world-budget").textContent = valid
     ? formatNumber(chunks) + " Chunks je Edition · " + formatNumber(nx * nz) + " Oberflächenspalten · " + mood
       + ($("rtx-export").checked ? " · separate RTX-Welt + PBR-Paket" : "") + ". "
       + (complex ? "High-End: mindestens 16–32 GB RAM und viel freien SSD-Platz einplanen; Dauer abhängig von Daten und Hardware."
-                 : "Geeignet für erste Tests; beide Editionen werden unabhängig geschrieben.")
+                 : "Geeignet für den Einstieg.")
     : "Bitte einen gültigen Kartenausschnitt wählen.";
   $("bbox-label").textContent = `LV95 · ${formatNumber(number("center-x") - w / 2)} / ${formatNumber(number("center-y") - h / 2)} bis ${formatNumber(number("center-x") + w / 2)} / ${formatNumber(number("center-y") + h / 2)}`;
   $("tlm-hint").hidden = !$("dataset-tlm").checked;
@@ -200,7 +206,7 @@ function updateSummary() {
   document.querySelectorAll("[data-area]").forEach((button) => button.classList.toggle("selected", Number(button.dataset.area) === w && w === h));
 }
 async function refreshProjects() {
-  const response = await api("/api/projects");
+  const response = await api("/api/projects?summary=true");
   state.projects = asList(response, "projects");
   const select = $("project-select");
   select.replaceChildren(element("option", "", "Neues Projekt"));
@@ -227,6 +233,7 @@ async function saveProject() {
   return state.project;
 }
 function setForm(project) {
+  $("relief-readout").textContent = "";
   state.mapView = null; state.semanticSources = Array.isArray(project.semantic_sources) ? [...project.semantic_sources] : ["wetlands", "dry_grasslands", "public_transport"];
   document.querySelectorAll("[data-semantic-source]").forEach((input) => { input.checked = state.semanticSources.includes(input.dataset.semanticSource); });
   const bbox = project.bbox_lv95 || [2630244, 1267244, 2630756, 1267756];
@@ -234,6 +241,8 @@ function setForm(project) {
     "project-name": project.name || "Meine Welt", "center-x": (bbox[0] + bbox[2]) / 2,
     "center-y": (bbox[1] + bbox[3]) / 2, "area-width": bbox[2] - bbox[0], "area-height": bbox[3] - bbox[1],
     resolution: project.resolution ?? 2, "vertical-scale": project.vertical_scale ?? 1,
+    "relief-mode": project.relief_mode ?? "auto",
+    edition: project.export_formats?.length === 1 ? project.export_formats[0] : "both",
     "base-y": project.base_y ?? 48, "terrain-depth": project.terrain_depth ?? 40,
     "color-mode": project.color_mode ?? "semantic", "material-palette": project.material_palette ?? "balanced",
     "orthophoto-year": project.orthophoto_year ?? "",
@@ -272,9 +281,8 @@ async function loadProject(id) {
   if (state.project.plan?.assets) renderPlan(state.project.plan);
   hidePreview();
   if (state.project.demo) notice("Dieses Projekt ist eine Offline-Demo mit synthetischen Höhen, Gebäuden und Oberflächen. Es verwendet keine echten Geodaten.");
-  const jobs = asList(await api("/api/jobs"), "jobs");
-  const projectJobs = jobs.filter((job) => job.project_id === id);
-  const recent = projectJobs.sort((a,b) => String(b.created_at || b.created || "").localeCompare(String(a.created_at || a.created || "")))[0];
+  const jobs = asList(await api(`/api/jobs?project_id=${encodeURIComponent(id)}&limit=1`), "jobs");
+  const recent = jobs[0];
   state.job = recent || null;
   renderJob();
   try { await refreshFiles(); } catch (_) { /* A project can exist before data are attached. */ }
@@ -335,7 +343,7 @@ function renderPlan(plan) {
     for (const [key, paths] of reused) box.append(element("span", "", `✓ ${names[key] || key} · ${paths.length} ${paths.length === 1 ? "Datei" : "Dateien"}`));
     list.append(box);
   }
-  if (!assets.length) list.append(element("p", "asset-empty", reused.length ? "Für die ausgewählten Datensätze ist kein weiterer Download erforderlich. Du kannst direkt beide Welten erzeugen." : "Für die gewählten Datenarten wurde in diesem Gebiet kein passender Download gefunden. Passe das Gebiet an oder verwende vorhandene Dateien."));
+  if (!assets.length) list.append(element("p", "asset-empty", reused.length ? "Für die ausgewählten Datensätze ist kein weiterer Download erforderlich. Du kannst die Welt direkt erzeugen." : "Für die gewählten Datenarten wurde in diesem Gebiet kein passender Download gefunden. Passe das Gebiet an oder verwende vorhandene Dateien."));
   assets.forEach((asset, index) => {
     const row = element("label", "asset-item"), input = element("input"); input.type = "checkbox";
     input.value = String(asset.id ?? index); input.dataset.assetIndex = index;
@@ -411,6 +419,7 @@ async function refreshFiles() {
   const response = await api(projectPath("/files"));
   const paths = response.paths || response.project?.paths || {};
   state.project.paths = paths; fillPaths(paths); updateSummary(); refreshMapLayers();
+  if (state.job?.status === "failed") renderJob();
 }
 function hidePreview() {
   $("result-preview").hidden = true;
@@ -518,6 +527,13 @@ function renderResultData(metadata) {
     ["LFI Waldmischung", metadata.forest_mix, (data) => `Bestandsweise Laubbaumwahrscheinlichkeit${Number.isFinite(data.smoothing_metres) ? `, über ${formatNumber(data.smoothing_metres)} m geglättet` : ""}.`],
     ["Lebensraumkarte", metadata.habitat, (data) => `${Object.keys(data.class_columns || {}).length} Lebensraumklassen in Blockmaterialien übersetzt.`],
   ];
+  if (metadata.relief) {
+    const r = metadata.relief;
+    const card = element("div", "result-data-stat");
+    card.append(element("span", "", "Relief im Spiel"), element("strong", "", `Y ${r.surface_min_y} bis ${r.surface_max_y}`),
+      element("small", "", `${formatNumber(r.height_range_m)} m Höhenunterschied · Höhenfaktor ${Number(r.effective_vertical_scale.toFixed(3))} · Ø ${formatNumber(r.mean_foundation_blocks)} Blöcke Untergrund`));
+    container.append(card);
+  }
   for (const [title, data, describe] of definitions) {
     if (!data || !Number.isFinite(data.coverage_fraction) || (title === "LFI Vegetationshöhe" && !data.source)) continue;
     const card = element("div", "result-data-stat");
@@ -547,10 +563,11 @@ function renderJob() {
   $("job-percentage").textContent = `${Math.round(progress)} %`;
   $("job-progress-bar").style.width = `${progress}%`;
   $("job-progress").setAttribute("aria-valuenow", String(Math.round(progress)));
-  const kinds = {download:"Geodaten herunterladen",process:"Minecraft-Welt erzeugen",run:"Download und Verarbeitung",workflow:"Daten verbinden und beide Welten erzeugen",demo:"Offline-Demo"};
+  const kinds = {download:"Geodaten herunterladen",process:"Minecraft-Welt erzeugen",run:"Download und Verarbeitung",workflow:"Daten verbinden und Welt erzeugen",demo:"Offline-Demo"};
   $("job-kind").textContent = kinds[job.kind] || job.kind || "Verarbeitung";
   $("cancel-button").hidden = !active;
   const error = job.error ? messageOf(job.error) : "";
+  $("retry-local").hidden = !failed || !(state.project?.demo || state.project?.paths?.dem?.length);
   $("job-error").textContent = error; $("job-error").hidden = !error;
   const log = $("job-logs"), atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 30;
   const messages = Array.isArray(job.logs) ? job.logs : [];
@@ -1037,8 +1054,9 @@ async function renderLocalOverlays() {
         const title=svgElement("title");title.textContent=String(props.name||props.NAME||props.OBJEKTART_TXT||props.OBJEKTART||layer.title||layer.id);node.append(title);group.append(node);count++;
       }
       const clipped=!!(data.truncated||data.features.length>4000);
-      setLayerStatus(layer.id,"loaded",`${count} ${count===1?"Objekt":"Objekte"}${clipped?" · begrenzt":""}`);
-      if(clipped)$("map-layer-notice").textContent="Die Kartenanzeige begrenzt die Objektzahl. Zoome für mehr Details hinein. Der Weltexport verarbeitet den gewählten Ausschnitt unabhängig davon.";
+      setLayerStatus(layer.id,"loaded",`${count} ${data.representation==="envelopes"?"Gebäudehüllen":count===1?"Objekt":"Objekte"}${clipped?" · begrenzt":""}`);
+      if(data.representation==="envelopes")$("map-layer-notice").textContent="Gebäude erscheinen in der Übersicht als Begrenzungsrechtecke. Für Gebäudegrundrisse hineinzoomen.";
+      else if(clipped)$("map-layer-notice").textContent="Die Kartenanzeige begrenzt die Objektzahl. Zoome für mehr Details hinein. Der Weltexport verarbeitet den gewählten Ausschnitt unabhängig davon.";
     } catch(error) {
       if(generation!==state.layerGeneration)return;
       setLayerStatus(layer.id,"failed","Nicht darstellbar");
@@ -1120,7 +1138,7 @@ $("workflow-button").addEventListener("click",()=>action(async()=>{
   await startJob(await api(projectPath("/workflow"),"POST",workflowOptions));
 }));
 
-for (const id of EDITABLE_IDS) $(id).addEventListener("input", () => { if (["center-x","center-y","area-width","area-height"].includes(id)) state.mapView = null; markDirty(); if (id.startsWith("dataset-")) renderSources(); });
+for (const id of EDITABLE_IDS) $(id).addEventListener("input", () => { if (["center-x","center-y","area-width","area-height"].includes(id)) state.mapView = null; markDirty(id.startsWith("dataset-") || ["center-x","center-y","area-width","area-height","resolution","orthophoto-year"].includes(id)); if (id.startsWith("dataset-")) renderSources(); });
 document.querySelectorAll("[data-area]").forEach((button) => button.addEventListener("click", () => {
   state.mapView = null; $("area-width").value = button.dataset.area; $("area-height").value = button.dataset.area; markDirty(); hidePreview();
 }));
@@ -1150,6 +1168,22 @@ $("save-paths").addEventListener("click", () => action(async () => {
   const response = await api(projectPath("/paths"),"POST",{paths});
   if (response.project || response.id) state.project = response.project || response;
   await refreshFiles(); toast("Lokale Datenquellen übernommen.");
+}));
+$("edition").addEventListener("change", () => {
+  if ($("edition").value === "java") $("rtx-export").checked = false;
+  setControls(); updateSummary();
+});
+$("retry-local").addEventListener("click", () => $("process-button").click());
+$("relief-check").addEventListener("click", () => action(async () => {
+  await saveProject();
+  const output = $("relief-readout");
+  output.textContent = "Lokales Höhenmodell wird gelesen …";
+  try {
+    const data = await api(projectPath("/relief"), "GET", undefined, 180000);
+    output.textContent = data.message;
+  } catch (error) {
+    output.textContent = messageOf(error);
+  }
 }));
 $("process-button").addEventListener("click", () => action(async () => {
   await saveProject(); hidePreview();

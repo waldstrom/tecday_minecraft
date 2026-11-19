@@ -25,7 +25,7 @@ import zipfile
 from functools import lru_cache
 from pathlib import Path
 
-from .minecraft import AIR, BEDROCK, DIRT, MIN_Y, MAX_Y, PALETTE, STONE, WATER, VoxelExtras
+from .minecraft import AIR, BEDROCK, DIRT, KELP, KELP_PLANT, MIN_Y, MAX_Y, PALETTE, SEAGRASS, STONE, WATER, VoxelExtras, column_tops, section_palette
 
 BEDROCK_TARGET = "1.20.50"
 BLOCK_STATE_VERSION = 18100737  # 1.20.50.1, separate from chunk/storage versions.
@@ -104,6 +104,7 @@ _ALIASES = {
     "short_grass": ("tallgrass", {"tall_grass_type": (8, "default")}),
     "seagrass": ("seagrass", {"sea_grass_type": (8, "default")}),
     "kelp": ("kelp", {"kelp_age": (3, 20)}),
+    "kelp_plant": ("kelp", {"kelp_age": (3, 25)}),
 }
 _SIMPLE_BLOCKS = {
     "air", "stone", "cobblestone", "white_stained_glass", "ice", "granite", "polished_andesite",
@@ -179,11 +180,17 @@ def _crc_table():
 _CRC32C_TABLE = _crc_table()
 
 
-def crc32c(data: bytes) -> int:
+def _portable_crc32c(data: bytes) -> int:
     crc = 0xFFFFFFFF
     for value in data:
         crc = _CRC32C_TABLE[(crc ^ value) & 255] ^ (crc >> 8)
     return crc ^ 0xFFFFFFFF
+
+
+try:
+    from google_crc32c import value as crc32c
+except ImportError:  # Existing installations can use the portable LevelDB checksum.
+    crc32c = _portable_crc32c
 
 
 class _LogWriter:
@@ -275,16 +282,26 @@ def subchunk_bytes(blocks, section_y: int) -> bytes:
     import numpy as np
     if np.shape(blocks) != (16, 16, 16) or not -4 <= section_y <= 19:
         raise ValueError("Bedrock-Unterabschnitt benötigt 16³ Blöcke und Y=-4…19.")
-    palette, inverse = np.unique(np.asarray(blocks).transpose(2, 1, 0).reshape(-1), return_inverse=True)
-    if not len(palette) or int(palette.max()) >= len(PALETTE) or int(palette.min()) < 0:
+    data = np.asarray(blocks).transpose(2, 1, 0)
+    if data.min() < 0 or data.max() >= len(PALETTE):
         raise ValueError("Unbekannte Block-ID im Bedrock-Unterabschnitt.")
-    header = struct.pack("<BBb", SUBCHUNK_VERSION, 1, section_y)
+    palette, inverse = section_palette(data)
+    has_plants = int(palette[-1]) >= SEAGRASS and any(int(b) in (SEAGRASS, KELP, KELP_PLANT) for b in palette)
+    header = struct.pack("<BBb", SUBCHUNK_VERSION, 2 if has_plants else 1, section_y)
     if len(palette) == 1:
-        # Zero-bit storage has no words AND no palette-count field.
-        return header + b"\x00" + _block_nbt(int(palette[0]))
+        # Zero-bit storage has neither words nor a palette count.
+        primary = b"\x00" + _block_nbt(int(palette[0]))
+        return header + primary + (b"\x00" + _block_nbt(WATER) if has_plants else b"")
     bits = next(b for b in (1, 2, 3, 4, 5, 6, 8, 16) if len(palette) <= (1 << b))
-    return (header + bytes([bits << 1]) + _pack_indices(inverse, bits) +
-            struct.pack("<i", len(palette)) + b"".join(_block_nbt(int(p)) for p in palette))
+    primary = (bytes([bits << 1]) + _pack_indices(inverse, bits) +
+               struct.pack("<i", len(palette)) + b"".join(_block_nbt(int(p)) for p in palette))
+    if not has_plants:
+        return header + primary
+    wet = np.isin(palette, (SEAGRASS, KELP, KELP_PLANT))
+    if wet.all():
+        return header + primary + b"\x00" + _block_nbt(WATER)
+    fluid = b"\x02" + _pack_indices(wet[inverse], 1) + struct.pack("<i", 2) + _block_nbt(AIR) + _block_nbt(WATER)
+    return header + primary + fluid
 
 
 def _chunk_blocks(cx, cz, heights, surfaces, extras, floor, section_floor, section_ceiling, detail=None):
@@ -297,22 +314,34 @@ def _spawn(heights, surfaces, extras):
     import numpy as np
     tops = heights.copy()
     ny, nx = heights.shape
+    solid = np.ones((ny, nx), dtype=bool)
     for (cx, cz), chunk in extras.chunks.items():
-        for key, block in chunk.items():
-            if block != AIR:
-                ix, iz = cx * 16 + (key & 15) - extras.x0, cz * 16 + ((key >> 4) & 15) - extras.z0
-                if 0 <= ix < nx and 0 <= iz < ny:
-                    tops[iz, ix] = max(int(tops[iz, ix]), (key >> 8) + MIN_Y)
-    safe = np.argwhere((surfaces != WATER) & (tops == heights) & (tops <= MAX_Y - 3))
-    if not len(safe):
-        safe = np.argwhere((surfaces != WATER) & (tops <= MAX_Y - 3))
-    if not len(safe):
-        safe = np.argwhere(tops <= MAX_Y - 3)
-    if not len(safe):
-        raise ValueError("Kein sicherer Bedrock-Startpunkt mit freien Luftblöcken.")
-    distance = (safe[:, 0] - ny // 2) ** 2 + (safe[:, 1] - nx // 2) ** 2
-    iz, ix = map(int, safe[int(distance.argmin())])
-    return extras.x0 + ix, int(tops[iz, ix]) + 2, extras.z0 + iz
+        keys, blocks = chunk.arrays()
+        rows = cz * 16 + ((keys >> 4) & 15) - extras.z0
+        cols = cx * 16 + (keys & 15) - extras.x0
+        y = (keys >> 8) + MIN_Y
+        occupied = blocks != AIR
+        np.maximum.at(tops, (rows[occupied], cols[occupied]), y[occupied])
+        hole = ~occupied & (tops[rows, cols] == y)
+        solid[rows[hole], cols[hole]] = False
+    for preferred in (2, 1, 0):
+        best = None
+        for iz in range(ny):
+            safe = (tops[iz] <= MAX_Y - 3) & solid[iz]
+            if preferred:
+                safe &= surfaces[iz] != WATER
+            if preferred == 2:
+                safe &= tops[iz] == heights[iz]
+            cols = np.flatnonzero(safe)
+            if cols.size:
+                ix = int(cols[np.abs(cols - nx // 2).argmin()])
+                candidate = ((ix - nx // 2)**2 + (iz - ny // 2)**2, iz, ix)
+                if best is None or candidate < best:
+                    best = candidate
+        if best is not None:
+            _, iz, ix = best
+            return extras.x0 + ix, int(tops[iz, ix]) + 2, extras.z0 + iz
+    raise ValueError("Kein sicherer Minecraft-Startpunkt mit freien Luftblöcken.")
 
 
 def write_bedrock_level(directory: Path, name: str, spawn, game_mode="creative"):
@@ -354,91 +383,51 @@ def write_bedrock_world(world_dir: Path, name: str, heights, surfaces, extras: V
                         terrain_depth: int = 10, spawn=None, progress=None, cancelled=None,
                         detail=None, game_mode="creative") -> dict:
     """Write a true Bedrock world from the same blocks used by the Java writer."""
-    import numpy as np
-    world_dir = Path(world_dir)
-    if world_dir.exists() and any(world_dir.iterdir()):
-        raise ValueError("Bedrock-Zielordner muss leer sein.")
-    world_dir.mkdir(parents=True, exist_ok=True)
-    heights, surfaces = np.asarray(heights), np.asarray(surfaces)
-    if heights.shape != surfaces.shape or heights.ndim != 2 or not heights.size:
-        raise ValueError("Höhen- und Materialraster müssen dieselbe zweidimensionale Form besitzen.")
-    if heights.shape != (extras.height, extras.width):
-        raise ValueError("Detailblöcke passen nicht zur Rastergröße.")
-    if not np.isfinite(heights).all() or heights.min() < MIN_Y or heights.max() > MAX_Y:
-        raise ValueError("Bedrock-Höhen liegen außerhalb -64…319.")
-    # Validate every used palette entry before any final world metadata is saved.
-    used = set(map(int, np.unique(surfaces))) | {AIR, STONE, DIRT, BEDROCK, WATER}
-    used.update(int(b) for chunk in extras.chunks.values() for b in chunk.values())
-    for block in used:
-        if not 0 <= block < len(PALETTE):
-            raise ValueError(f"Ungültige Block-ID {block}.")
-        _block_nbt(block)
-    ny, nx = heights.shape
-    from .worldgen import world_floor
-    floor = world_floor(heights, surfaces, terrain_depth, detail)
-    section_floor = (floor // 16) * 16
-    highest = max(int(heights.max()), max(((key >> 8) + MIN_Y
-                  for chunk in extras.chunks.values() for key in chunk), default=floor))
-    section_ceiling = min(MAX_Y + 1, ((highest // 16) + 1) * 16)
-    cx_values = range(extras.x0 // 16, (extras.x0 + nx - 1) // 16 + 1)
-    cz_values = range(extras.z0 // 16, (extras.z0 + ny - 1) // 16 + 1)
-    count, subchunks, total = 0, 0, len(cx_values) * len(cz_values)
-    db = LevelDBJournal(world_dir / "db")
-    try:
-        for cz in cz_values:
-            for cx in cx_values:
-                _check(cancelled)
-                blocks = _chunk_blocks(cx, cz, heights, surfaces, extras, floor, section_floor, section_ceiling, detail)
-                key = struct.pack("<ii", cx, cz)  # Overworld dimension is omitted.
-                occupied = blocks != AIR
-                levels = np.arange(section_floor, section_ceiling, dtype=np.int16)[:, None, None]
-                tops = np.max(np.where(occupied, levels + 1, MIN_Y), axis=0)
-                # Absolute top+1 heights in [Z,X] order, signed little-endian
-                # shorts (Chunker's BedrockColumnWriter uses the same layout).
-                tops[~occupied.any(axis=0)] = 0
-                heightmap = tops.astype("<i2").tobytes()
-                # Twenty-four single-value plains biome palettes, y=-4..19.
-                biome_data = (b"\x00" + struct.pack("<i", 1)) * 24
-                records = [(key + b",", bytes([CHUNK_VERSION])),
-                           (key + b"v", b"\x07"),
-                           (key + b"+", heightmap + biome_data),
-                           (key + b"6", struct.pack("<i", 2)),
-                           (key + b"=", b"\x00"), (key + b"@", b"\x00\x00")]
-                for section in range(-4, 20):
-                    offset = section * 16 - section_floor
-                    if 0 <= offset < blocks.shape[0]:
-                        data = blocks[offset:offset + 16]
-                        # Authoritative empty sections are written too; the flat
-                        # generator must not replace gaps in a generated column.
-                        encoded = subchunk_bytes(data, section)
-                    else:
-                        encoded = struct.pack("<BBbB", SUBCHUNK_VERSION, 1, section, 0) + _block_nbt(AIR)
-                    records.append((key + b"/" + struct.pack("<b", section), encoded))
-                    subchunks += 1
-                db.put_batch(records)
-                count += 1
-                if progress and (count % 8 == 0 or count == total):
-                    progress(count / total, f"Bedrock-Chunks: {count:,} / {total:,}")
-        _check(cancelled)
-        db.close()
-        chosen_spawn = tuple(spawn) if spawn is not None else _spawn(heights, surfaces, extras)
-        if len(chosen_spawn) != 3 or not MIN_Y <= int(chosen_spawn[1]) <= MAX_Y:
-            raise ValueError("Ungültiger Bedrock-Startpunkt.")
-        write_bedrock_level(world_dir, name, chosen_spawn, game_mode=game_mode)
-        return {"edition": "Bedrock", "target_version": BEDROCK_TARGET,
-                "storage_version": STORAGE_VERSION, "chunk_version": CHUNK_VERSION,
-                "subchunk_version": SUBCHUNK_VERSION, "block_state_version": BLOCK_STATE_VERSION,
-                "chunks": count, "subchunks": subchunks, "records": db.sequence,
-                "spawn": list(chosen_spawn), "floor_y": floor, "ceiling_y": section_ceiling - 1,
-                "game_mode": game_mode,
-                "database": "LevelDB manifest and CRC32C-checked uncompressed write-ahead log",
-                "education_import": "Intended for compatible Education versions; game import not verified here",
-                "runtime_dependencies": [], "outside_aoi": "void flat generator",
-                "limitations": ["Vanilla GeoCraft palette only; no entities, inventories, custom packs or behavior packs.",
-                                "Minecraft/Education import must be checked on the classroom version."]}
-    except BaseException:
-        db.log.close()
-        raise
+    from .export import export_worlds
+    _, bedrock = export_worlds(None, world_dir, name, heights, surfaces, extras, terrain_depth,
+                               detail, game_mode, progress, cancelled, spawn)
+    return bedrock
+
+
+def write_chunk(db, cx, cz, blocks, section_floor):
+    section_ceiling = section_floor + len(blocks)
+    key = struct.pack("<ii", cx, cz)  # Overworld dimension is omitted.
+    tops = column_tops(blocks, section_floor)
+    tops[tops == MIN_Y] = 0
+    heightmap = tops.astype("<i2").tobytes()
+    # Twenty-four single-value plains biome palettes, y=-4..19.
+    biome_data = (b"\x00" + struct.pack("<i", 1)) * 24
+    records = [(key + b",", bytes([CHUNK_VERSION])),
+               (key + b"v", b"\x07"),
+               (key + b"+", heightmap + biome_data),
+               (key + b"6", struct.pack("<i", 2)),
+               (key + b"=", b"\x00"), (key + b"@", b"\x00\x00")]
+    for section in range(-4, 20):
+        offset = section * 16 - section_floor
+        if 0 <= offset < blocks.shape[0]:
+            data = blocks[offset:offset + 16]
+            # Authoritative empty sections are written too; the flat
+            # generator must not replace gaps in a generated column.
+            encoded = subchunk_bytes(data, section)
+        else:
+            encoded = struct.pack("<BBbB", SUBCHUNK_VERSION, 1, section, 0) + _block_nbt(AIR)
+        records.append((key + b"/" + struct.pack("<b", section), encoded))
+    db.put_batch(records)
+
+
+
+def world_metadata(count, records, spawn, floor, ceiling, game_mode):
+    return {"edition": "Bedrock", "target_version": BEDROCK_TARGET,
+            "storage_version": STORAGE_VERSION, "chunk_version": CHUNK_VERSION,
+            "subchunk_version": SUBCHUNK_VERSION, "block_state_version": BLOCK_STATE_VERSION,
+            "chunks": count, "subchunks": count * 24, "records": records,
+            "spawn": list(spawn), "floor_y": floor, "ceiling_y": ceiling,
+            "game_mode": game_mode,
+            "database": "LevelDB manifest and CRC32C-checked uncompressed write-ahead log",
+            "education_import": "Intended for compatible Education versions; game import not verified here",
+            "runtime_dependencies": [], "outside_aoi": "void flat generator",
+            "limitations": ["Vanilla GeoCraft palette only; no entities, inventories, custom packs or behavior packs.",
+                            "Minecraft/Education import must be checked on the classroom version."]}
 
 
 def package_bedrock_world(world_dir: Path, mcworld_path: Path, cancelled=None) -> Path:

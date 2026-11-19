@@ -249,6 +249,7 @@ def download_vegetation_window(asset, destination: Path, *, progress=None, cance
             if probe.status_code != 206 or not probe.headers.get("Content-Range", "").startswith("bytes 0-15/"):
                 raise ValueError("Der LFI-Server unterstützt momentan keine sicheren Bereichsabrufe; kein nationaler Voll-Download wird gestartet.")
         _check(cancelled)
+        done = len(tiles) - len(pending)
         with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tif",
                           GDAL_HTTP_CONNECTTIMEOUT="10", GDAL_HTTP_TIMEOUT="40", GDAL_HTTP_MAX_RETRY="2",
                           GDAL_HTTP_RETRY_DELAY="1", GDAL_HTTP_USERAGENT=USER_AGENT):
@@ -275,9 +276,8 @@ def download_vegetation_window(asset, destination: Path, *, progress=None, cance
                         valid = np.isfinite(data) & (data >= 0) & (data <= (100 if forest_mix else 150))
                         data[~valid] = -9999
                         _store_chunk(directory, tile, data)
+                        done += 1
                         if progress:
-                            done = len(tiles) - len(pending) + sum(cached_tiles[t.key] is None and
-                                (directory / (t.key + ".npy.sha256")).is_file() for t in pending)
                             progress(5 + 78 * done / len(tiles), f"LFI-Kacheln {done}/{len(tiles)} · {tile.key}")
     _check(cancelled)
     destination.parent.mkdir(parents=True, exist_ok=True)

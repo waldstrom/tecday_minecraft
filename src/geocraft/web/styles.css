@@ -462,3 +462,18 @@ input#comparison-slider { width: 100%; accent-color: #80a260; background: none; 
 .world-budget { margin: 0; padding: 11px 13px; color: #365e44; background: #deebd4; border: 1px solid #c2d7b1; border-radius: 8px; font-size: 10px; line-height: 1.65; }
 @media (max-width: 1100px) { .generator-feature-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 600px) { .generator-studio { padding: 15px; gap: 14px; }.generator-feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }.generator-feature-grid > div { min-height: 88px; }.generator-heading h3 { font-size: 22px; } }
+
+/* The signature has its own gutter at every viewport width. */
+:root { --signature-gutter: 54px; }
+.app-shell { margin-right: var(--signature-gutter); }
+.fhnw-signature { position: fixed; right: 3px; top: 50%; transform: translateY(-50%); width: calc(var(--signature-gutter) - 7px); padding: 9px 0; display: grid; justify-items: center; gap: 3px; background: #ffeb00; color: #151515; text-align: center; font: 600 9px/1.18 Arial,sans-serif; }
+.fhnw-signature b { font-size: 17px; line-height: 1; }
+.fhnw-signature i { font: 17px/0.7 sans-serif; }
+.relief-panel { margin: 14px 0; border-left: 3px solid var(--forest); padding: 4px 0 4px 12px; }
+.relief-panel label, .relief-panel output:not(:empty) { display: block; margin: 5px 0; }
+.relief-panel output { font-weight: 600; }
+@media (max-width: 720px) {
+  :root { --signature-gutter: 37px; }
+  .fhnw-signature { font-size: 7px; right: 1px; width: 34px; }
+  .fhnw-signature b { font-size: 14px; }
+}

@@ -1,15 +1,23 @@
-# Procedural Worldgen 1.2 – von Schweizer Geodaten zur spielbaren Welt
+# Schweizer Landschaften in GeoCraft 1.3
 
 Stand: 19. November 2026. Ziel ist eine reizvolle, wiedererkennbare und
 reproduzierbare Schweizer Minecraft-Welt. Ihre Geografie soll aus realen
 Daten stammen; Fiktion muss als solche erkennbar bleiben.
 
+## Wie das Relief die Welt begrenzt
+
+Das Höhenmodell wird zuerst bei der gewählten horizontalen Auflösung ausgewertet. Die tiefste Geländeoberfläche kann bei Standardtiefe bis Y=−56 sinken. Der verbleibende Raum über dem Gelände richtet sich nach den eingebundenen Bauwerken und Vegetationsdaten. Der Export dokumentiert den wirksamen Höhenfaktor. Ein außergewöhnlich hohes Einzelobjekt kann eine erneute Anpassung auslösen.
+
+Das Fundament folgt jeder Geländesäule. Eine Ebene benötigt höchstens acht Blöcke Tiefe. Das lokale Minimum in der Umgebung bestimmt, wie viel Gestein am Hang hinzukommt. Klippen erhalten durchgehende Felswände, an Ufern bleibt der Seeboden geschlossen. Unter einem Keller reicht das Fundament mindestens eine Lage unter dessen tiefsten modellierten Block. Höhlen, Erze und der Grotteneingang werden innerhalb dieser Hülle erzeugt. Der Writer berechnet nur die lokal benötigten vertikalen Abschnitte und gibt jeden fertigen Chunk direkt an die gewählten Editionen weiter.
+
+Für swissBUILDINGS3D 3.0 liefert `Building_solid` den geschlossenen Baukörper. GeoCraft berechnet den Innenausbau einmal für dessen zusammenhängende Grundfläche. Die separat vermessene Oberfläche `Roof` ergänzt den Dachüberstand. Bei Dateien ohne diese Oberfläche kann `Roof_solid` den Überstand liefern. Die Gebäudekarte zählt ausschließlich die Baukörper, wenn beide Darstellungen verfügbar sind. [Datenmodell von swisstopo](https://www.swisstopo.admin.ch/de/landschaftmodell-swissbuildings3d-3-0-beta)
+
 ## Stand der Technik und Designentscheidungen
 
-| Ansatz | Quelle / Stärke | Umsetzung in GeoCraft 1.2 |
+| Ansatz | Quelle / Stärke | Umsetzung in GeoCraft |
 | --- | --- | --- |
 | Seed, Rauschfunktionen, getrennte Terrain- und Feature-Pässe | [Cybrancee: How Minecraft Terrain Generation Works](https://cybrancee.com/blog/how-minecraft-terrain-generation-works/) | Seed und räumlich kontinuierliche Felder, Oberflächen aus GIS, zusätzliche Objekte aus eigenen deterministischen Generatoren |
-| 3D-Höhlentypen, Aquifere, geologische Verteilung | [Minecraft: Caves & Cliffs Part II](https://www.minecraft.net/en-us/article/minecraft-snapshot-21w37a) | 3D-Höhlenfeld, geologische Schichten, Erz-Cluster und ein bewusst gesetzter begehbarer Grotteneingang; keine vollständigen Aquifere |
+| 3D-Höhlentypen, Aquifere, geologische Verteilung | [Minecraft: Caves & Cliffs Part II](https://www.minecraft.net/en-us/article/minecraft-snapshot-21w37a) | 3D-Höhlenfeld, geologische Schichten, Erz-Cluster und ein Grotteneingang an geeigneten Hängen; keine vollständigen Aquifere |
 | Über 85 abwechslungsreiche Biome und Landschaftsstrukturen | [Terralith, Projektseite](https://www.stardustlabs.net/terralith) | Inspiration für dichte, unterschiedliche Landschaften; keine Terralith-Biome oder Datapacks in dieser Ausgabe |
 | Größere Ozeane, Flüsse, Gipfel und Klüfte | [Tectonic, Projektseite](https://modrinth.com/datapack/tectonic) | Tiefengestaffelte Gewässer und CHM-Wälder, jedoch Vorrang für gemessene Schweizer Topografie statt freier Reliefverformung |
 | Gezieltes Bemalen und Schichten von Gelände und Vegetation | [WorldPainter](https://www.worldpainter.net/) | GIS-Raster und semantische Vektorobjekte steuern Geologie, Bäume und begehbare Brücken automatisiert |
@@ -109,10 +117,7 @@ Weltfile hardwareseitig aktiviert. Java/Education behalten die
 normalen Exporte. Die normale Bedrock-.mcworld wird **vor** der
 PBR-Erweiterung verpackt und dadurch nicht verändert.
 
-Eine 4096 × 4096-Karte hat **16 777 216 Säulen** und bis zu
-**65 536 Chunks**. Diese Dimension wird validiert und kann auf
-High-End-Rechnern verarbeitet werden, wurde hier aber nicht als
-vollständiger 4096er End-to-End-Lauf vermessen. Große Karten
+Eine zentrierte 4096 × 4096-Karte enthält **16 777 216 Säulen** und **65 536 Chunks je Edition**. Ein vollständiger Probelauf mit realen Daten ist in [VALIDATION.md](VALIDATION.md) dokumentiert. Große Karten
 brauchen reichlich RAM, CPU-Zeit und temporären Plattenplatz.
 Wichtig: Je feiner die Auflösung, desto mehr Rasterdaten und
 dreidimensionale Details sind zu verarbeiten. Der Writer hält

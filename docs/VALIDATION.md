@@ -1,6 +1,34 @@
 # Prüfstand der ausgelieferten Version
 
-**GeoCraft Studio 1.1.0 · 19. November 2026**
+## GeoCraft Studio 1.3.0
+
+Vergleichsbasis ist der Stand nach PR #3 auf `main` (`8bb04d2`). Die Prüfungen für 1.3 wurden unter Linux mit Python 3.12 durchgeführt.
+
+| Fall | Eingaben und Ergebnis |
+| --- | --- |
+| Gemeldeter Abbruch bei Olten | Dieselben 25 swissALTI3D-Kacheln im 4096 × 4096 m großen Ausschnitt, 1 m pro Block, Basis 48 und Höhenfaktor 1,2. Version 1.2 bricht bei Y=433 ab. 1.3 passt Basis und Maßstab an. Mit Gebäude- und Vegetationsdaten beträgt der Höhenfaktor 1,042 bei 321,48 m Relief. Die Geländeoberfläche liegt zwischen Y=−56 und Y=279. |
+| Großer Dualexport mit Gelände und Orthofotos | 25 DEM- und 25 SWISSIMAGE-Kacheln, 4096 × 4096 Blöcke, angeforderter Höhenfaktor 1. Laufzeit 3 min 48 s mit lokalen Daten. Je 65.536 Chunks in Java und Bedrock, beide Archivprüfsummen fehlerfrei. Nativer LevelDB-Leser mit Prüfsummenprüfung über 1.966.080 Einträge. An 864 Stichproben stimmen Blocktypen beider Editionen überein. |
+| Olten mit Gebäuden und Vegetation | 4096 × 4096 Blöcke. 25 DEM-, 25 Luftbild- und vier FileGDB-Kacheln, dazu CHM, Waldmischungsgrad und Lebensraumkarte. 7.466 Baukörper und 12.024 separate Dächer, 10.395 erzeugte Bäume. Mittlere Fundamenttiefe 15,58 Blöcke. Verarbeitung einschließlich beider Archive mit lokalen Eingaben in 10 min 29 s. Beide ZIP-Integritätsprüfungen und native LevelDB-Prüfung bestanden. |
+| Hochgebirge | Eigernordwand, 1536 × 1536 m, 3 m pro Block, 1879,26 Höhenmeter. Effektiver Höhenfaktor 0,58587. Oberfläche Y=−56 bis 311, 1024 Chunks je Edition. |
+| Ortskern | 192 × 192 Blöcke mit realen FileGDB-Daten, 41 Gebäudekörper mit 60 separaten Dachobjekten, zusammen 3636 Dreiecke, 29 Eingänge und 21 Keller. Auch der experimentelle RTX-Export wurde erzeugt. |
+| Unabhängiger Formatleser | Chunker 1.21.0 erkannte die erzeugte Bedrock-Welt des Ortskerns als Bedrock 1.20.50 und konvertierte sie vollständig zu Java 1.20.4. Die Java-Welt der Eigernordwand wurde in die Gegenrichtung konvertiert. In einer separaten Gewässerprobe stimmten nach der Konvertierung alle 141 geprüften Unterwasserpflanzen in Position und Typ überein. |
+| Browser | Chromium hat die Offline-Demo verarbeitet, die Höhenauskunft angezeigt und einen zweiten Export nur für Bedrock abgeschlossen. Darstellungen zwischen 360 und 1440 Pixeln Breite geprüft. |
+| Automatisierte Regressionen | 224 Python-Tests bestanden, einschließlich nativer LevelDB-Prüfung. JavaScript-Syntax und WebGIS-Interaktionstests bestanden. |
+
+### Laufzeitvergleich
+
+Die Zeit umfasst die Verarbeitung eines lokal gespeicherten Höhenrasters, beide Weltformate, Vorschaubilder und Archive. Angegeben ist der Median aus drei Läufen nach einem Aufwärmlauf, jeweils auf derselben Maschine. Rastergröße 256 × 256, 1 m pro Block, angeforderte Untergrundtiefe 40, Modus Abenteuer.
+
+| Gelände | 1.2 | 1.3 |
+| --- | ---: | ---: |
+| Ebene | 3,74 s | 0,70 s |
+| Hang mit 202 m Höhenunterschied | 6,20 s | 0,95 s |
+
+Auf 2048 × 2048 realen SWISSIMAGE-Farbwerten sank die isolierte Materialzuordnung von 1,70 auf 0,78 Sekunden. Material- und Farbabstands-Raster beider Versionen ergaben dieselbe SHA-256-Prüfsumme. Die Laufzeiten umfassen jeweils nur die genannten Arbeitsschritte. Netzwerkdownloads und Spieleimport werden separat ausgeführt.
+
+Die lokale swissTLM3D-Datei des gemeldeten Windows-Laufs war hier nicht verfügbar. Windows-Installation, Grafikdarstellung in Minecraft Education und RTX auf einem Schulgerät sind für 1.3 offen.
+
+## Frühere Versionsstände
 
 ## PR #3: größere LFI- und Lebensraumraster (19. November 2026)
 

@@ -6,12 +6,14 @@ Block palette indices are internal to GeoCraft, not obsolete numerical game IDs.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 import gzip
 import math
 import os
 import struct
 import time
 import zlib
+from functools import lru_cache
 from pathlib import Path
 
 DATA_VERSION = 3700
@@ -65,8 +67,8 @@ PALETTE.append(("gravel", {}, (132, 126, 126)))
 # existing material indices and orthophoto classification stay unchanged.
 def _detail_block(name, properties, rgb):
     index = len(PALETTE)
-    if index >= 256:
-        raise ValueError("Die Minecraft-Palette überschreitet das uint8-Limit.")
+    if index >= 255:
+        raise ValueError("Die Block-ID 255 ist für unbelegte Detailzellen reserviert.")
     PALETTE.append((name, properties, rgb))
     return index
 
@@ -100,6 +102,10 @@ LAPIS_ORE = _detail_block("lapis_ore", {}, (78, 105, 147))
 DEEPSLATE_IRON_ORE = _detail_block("deepslate_iron_ore", {}, (110, 100, 97))
 DEEPSLATE_DIAMOND_ORE = _detail_block("deepslate_diamond_ore", {}, (81, 128, 138))
 
+KELP_PLANT = _detail_block("kelp_plant", {}, (51, 116, 70))
+
+
+@lru_cache(maxsize=1024)
 def _s(value: str) -> bytes:
     # NBT uses modified UTF-8 (Java DataInput.readUTF), including surrogate pairs.
     units = value.encode("utf-16-be", errors="surrogatepass")
@@ -142,7 +148,8 @@ def _payload(kind: int, value) -> bytes:
     if kind == 11:
         return struct.pack(">i", len(value)) + b"".join(struct.pack(">i", int(v)) for v in value)
     if kind == 12:
-        return struct.pack(">i", len(value)) + b"".join(struct.pack(">Q", int(v) & ((1 << 64) - 1)) for v in value)
+        import numpy as np
+        return struct.pack(">i", len(value)) + np.asarray(value, dtype=">u8").tobytes()
     raise ValueError(f"Unbekannter NBT-Typ: {kind}")
 
 
@@ -154,21 +161,39 @@ def nbt_bytes(root: dict) -> bytes:
 def pack_indices(values, bits: int) -> list[int]:
     """Minecraft >=1.16 packed array: entries never straddle a 64-bit word."""
     per_long = 64 // bits
-    result = []
-    for start in range(0, len(values), per_long):
-        word = 0
-        for j, value in enumerate(values[start:start + per_long]):
-            word |= int(value) << (j * bits)
-        result.append(word)
-    return result
+    import numpy as np
+    array = np.asarray(values, dtype=np.uint64).ravel()
+    padded = np.zeros(math.ceil(array.size / per_long) * per_long, dtype=np.uint64)
+    padded[:array.size] = array
+    shifts = np.arange(per_long, dtype=np.uint64) * bits
+    return np.bitwise_or.reduce(padded.reshape(-1, per_long) << shifts, axis=1).tolist()
 
 
+@lru_cache(maxsize=None)
 def _block_state(index: int) -> dict:
     name, properties, _ = PALETTE[index]
     state = {"Name": (8, "minecraft:" + name)}
     if properties:
         state["Properties"] = (10, {k: (8, v) for k, v in properties.items()})
     return state
+
+
+def column_tops(blocks, floor_y):
+    import numpy as np
+    occupied = blocks != AIR
+    highest = floor_y + len(blocks) - np.argmax(occupied[::-1], axis=0)
+    return np.where(occupied.any(axis=0), highest, MIN_Y)
+
+
+def section_palette(data):
+    import numpy as np
+    flat = data.ravel()
+    palette = np.flatnonzero(np.bincount(flat, minlength=1))
+    if len(palette) == 1:
+        return palette, None
+    lookup = np.empty(256, dtype=np.uint8)
+    lookup[palette] = np.arange(len(palette), dtype=np.uint8)
+    return palette, lookup[flat]
 
 
 def chunk_bytes(cx: int, cz: int, blocks, floor_y: int) -> bytes:
@@ -179,14 +204,12 @@ def chunk_bytes(cx: int, cz: int, blocks, floor_y: int) -> bytes:
         raise ValueError("Chunkabmessungen müssen aus vollständigen 16³-Abschnitten bestehen.")
     sections = []
     bottom_section = floor_y // 16
-    highest = np.full((16, 16), MIN_Y, dtype=np.int32)
     for sy in range(-4, 20):
         local = sy - bottom_section
+        palette, inverse = (AIR,), None
         if 0 <= local < blocks.shape[0] // 16:
             data = blocks[local * 16:(local + 1) * 16]
-        else:
-            data = np.zeros((16, 16, 16), dtype=np.uint8)
-        palette, inverse = np.unique(data.reshape(-1), return_inverse=True)
+            palette, inverse = section_palette(data)
         block_states = {"palette": (9, (10, [_block_state(int(b)) for b in palette]))}
         if len(palette) > 1:
             bits = max(4, (len(palette) - 1).bit_length())
@@ -196,9 +219,7 @@ def chunk_bytes(cx: int, cz: int, blocks, floor_y: int) -> bytes:
             "block_states": (10, block_states),
             "biomes": (10, {"palette": (9, (8, ["minecraft:plains"]))}),
         })
-        for iy in range(16):
-            occupied = data[iy] != AIR
-            highest[occupied] = sy * 16 + iy + 1
+    highest = column_tops(blocks, floor_y)
     heightmap = pack_indices((highest - MIN_Y).reshape(-1), 9)
     return nbt_bytes({
         "DataVersion": (3, DATA_VERSION), "xPos": (3, cx), "zPos": (3, cz),
@@ -302,15 +323,84 @@ def write_level(path: Path, name: str, spawn: tuple[int, int, int],
         handle.write(nbt_bytes({"Data": (10, data)}))
 
 
+class ChunkOverlay(Mapping):
+    """Store isolated edits sparsely, dense geometry in byte-sized 16³ sections."""
+    EMPTY = 255
+
+    def __init__(self):
+        self.sparse = {}
+        self.sections = {}
+        self.count = 0
+        self.low_key, self.high_key = 1 << 20, -1
+
+    def __len__(self):
+        return self.count
+
+    def __iter__(self):
+        if self.sparse is not None:
+            yield from self.sparse
+        else:
+            for section, values in self.sections.items():
+                for index, block in enumerate(values):
+                    if block != self.EMPTY:
+                        yield section * 4096 + index
+
+    def __getitem__(self, key):
+        if self.sparse is not None:
+            return self.sparse[key]
+        block = self.sections[key >> 12][key & 4095]
+        if block == self.EMPTY:
+            raise KeyError(key)
+        return block
+
+    def section(self, index):
+        section = self.sections.get(index)
+        if section is None:
+            section = self.sections[index] = bytearray([self.EMPTY]) * 4096
+        return section
+
+    def put(self, key, block):
+        if self.sparse is not None and self.count == 512:
+            for old, value in self.sparse.items():
+                self.section(old >> 12)[old & 4095] = value
+            self.sparse = None
+        if self.sparse is None:
+            section = self.section(key >> 12)
+            added = section[key & 4095] == self.EMPTY
+            section[key & 4095] = block
+        else:
+            added = key not in self.sparse
+            self.sparse[key] = block
+        if added:
+            self.count += 1
+            self.low_key = min(self.low_key, key)
+            self.high_key = max(self.high_key, key)
+        return added
+
+    def arrays(self):
+        import numpy as np
+        if self.sparse is not None:
+            return (np.fromiter(self.sparse, np.int32, self.count),
+                    np.fromiter(self.sparse.values(), np.uint8, self.count))
+        keys, blocks = [], []
+        for section, data in self.sections.items():
+            values = np.frombuffer(data, np.uint8)
+            index = np.flatnonzero(values != self.EMPTY)
+            keys.append(index + section * 4096)
+            blocks.append(values[index])
+        return np.concatenate(keys), np.concatenate(blocks)
+
+
 class VoxelExtras:
     """Sparse above-ground geometry, grouped into chunks with bounded totals."""
-    def __init__(self, width: int, height: int, max_blocks: int = 12_000_000):
+    def __init__(self, width: int, height: int, max_blocks: int | None = None):
         self.width, self.height = width, height
         self.x0, self.z0 = -(width // 2), -(height // 2)
-        self.chunks: dict[tuple[int, int], dict[int, int]] = {}
+        self.chunks: dict[tuple[int, int], ChunkOverlay] = {}
         self.count = 0
         self.max_blocks = max_blocks
         self.clipped_vertical = 0
+        self.overflow_low, self.overflow_high = MAX_Y, MIN_Y
 
     def set(self, x: int, y: int, z: int, block: int):
         x, y, z = int(x), int(y), int(z)
@@ -318,76 +408,27 @@ class VoxelExtras:
             return
         if not (MIN_Y <= y <= MAX_Y):
             self.clipped_vertical += 1
+            self.overflow_low = min(self.overflow_low, y)
+            self.overflow_high = max(self.overflow_high, y)
             return
         key = ((y - MIN_Y) << 8) | ((z & 15) << 4) | (x & 15)
-        chunk = self.chunks.setdefault((x // 16, z // 16), {})
-        if key not in chunk:
-            self.count += 1
-            if self.count > self.max_blocks:
-                raise ValueError("Zu viele Detailblöcke. Bitte Gebiet verkleinern oder Blockgröße erhöhen.")
-        chunk[key] = int(block)
+        position = (x // 16, z // 16)
+        chunk = self.chunks.get(position)
+        if chunk is None:
+            chunk = self.chunks[position] = ChunkOverlay()
+        block = int(block)
+        if not 0 <= block < min(ChunkOverlay.EMPTY, len(PALETTE)):
+            raise ValueError(f"Ungültige Block-ID {block}.")
+        if self.max_blocks is not None and self.count >= self.max_blocks and key not in chunk:
+            raise ValueError("Zu viele Detailblöcke. Bitte Gebiet verkleinern oder Blockgröße erhöhen.")
+        self.count += chunk.put(key, block)
 
 
 def write_world(world_dir: Path, name: str, heights, surfaces, extras: VoxelExtras,
                 terrain_depth: int = 10, progress=None, cancelled=None, detail=None,
                 game_mode: str = "creative") -> dict:
     """Stream one chunk at a time instead of allocating a full 3-D world."""
-    import numpy as np
-
-    world_dir.mkdir(parents=True, exist_ok=True)
-    ny, nx = heights.shape
-    x0, z0 = extras.x0, extras.z0
-    from .worldgen import fill_chunk, world_floor
-    floor = world_floor(heights, surfaces, terrain_depth, detail)
-    section_floor = (floor // 16) * 16
-    ymax = min(MAX_Y, max(int(heights.max()) + 8, max(
-        ((k >> 8) + MIN_Y for chunk in extras.chunks.values() for k in chunk), default=floor)))
-    section_ceil = min(320, ((ymax // 16) + 1) * 16)
-    regions = {}
-    cx_values = range(x0 // 16, (x0 + nx - 1) // 16 + 1)
-    cz_values = range(z0 // 16, (z0 + ny - 1) // 16 + 1)
-    count, total = 0, len(cx_values) * len(cz_values)
-    try:
-        for cz in cz_values:
-            for cx in cx_values:
-                if cancelled and cancelled():
-                    raise InterruptedError("Verarbeitung abgebrochen.")
-                blocks = fill_chunk(cx, cz, heights, surfaces, extras, floor,
-                                    section_floor, section_ceil, detail)
-                region_key = (cx // 32, cz // 32)
-                if region_key not in regions:
-                    regions[region_key] = RegionWriter(world_dir / "region" / f"r.{region_key[0]}.{region_key[1]}.mca")
-                regions[region_key].add(cx, cz, chunk_bytes(cx, cz, blocks, section_floor))
-                count += 1
-                if progress and (count % 8 == 0 or count == total):
-                    progress(count / total, f"Minecraft-Chunks: {count:,} / {total:,}")
-    finally:
-        for region in regions.values():
-            region.close()
-    # Check the actual top block, including roofs, before selecting a safe spawn.
-    # Two clear air blocks must remain within the world; never clamp into a roof.
-    tops = heights.copy()
-    for (cx, cz), chunk in extras.chunks.items():
-        for key, block in chunk.items():
-            if block == AIR:
-                continue
-            ix = cx * 16 + (key & 15) - x0
-            iz = cz * 16 + ((key >> 4) & 15) - z0
-            if 0 <= ix < nx and 0 <= iz < ny:
-                tops[iz, ix] = max(int(tops[iz, ix]), (key >> 8) + MIN_Y)
-    # Prefer an unobstructed terrain column over a tree crown or rooftop.
-    safe = np.argwhere((surfaces != WATER) & (tops == heights) & (tops <= MAX_Y - 3))
-    if not len(safe):
-        safe = np.argwhere((surfaces != WATER) & (tops <= MAX_Y - 3))
-    if not len(safe):
-        safe = np.argwhere(tops <= MAX_Y - 3)
-    if not len(safe):
-        raise ValueError("Kein sicherer Startpunkt mit zwei freien Luftblöcken. Bitte Höhenfaktor verringern.")
-    distances = (safe[:, 0] - ny // 2) ** 2 + (safe[:, 1] - nx // 2) ** 2
-    sz, sx = map(int, safe[int(distances.argmin())])
-    wx, wz = x0 + sx, z0 + sz
-    spawn = (wx, int(tops[sz, sx]) + 2, wz)
-    write_level(world_dir, name, spawn, game_mode=game_mode)
-    return {"chunks": count, "regions": len(regions), "spawn": list(spawn),
-            "data_version": DATA_VERSION, "minecraft_version": GAME_VERSION, "game_mode": game_mode,
-            "floor_y": floor, "ceiling_y": section_ceil - 1}
+    from .export import export_worlds
+    java, _ = export_worlds(world_dir, None, name, heights, surfaces, extras, terrain_depth,
+                            detail, game_mode, progress, cancelled)
+    return java

@@ -276,44 +276,51 @@ def download_habitat_window(asset, destination: Path, *, progress=None, cancelle
     directory = _query_cache(destination, asset)
     leaves = []
     request_count = network_count = subdivision_count = 0
-    last_progress = 5.0
+    complete_cells = 0
     if progress:
         progress(5, f"WSL-Lebensraumkarte: {len(tiles)} Startkacheln im Hintergrund abrufen")
     # Query only the AOI. A 200-hit response might be truncated even when its
     # polygons happen to cover all cells, so it must *never* be used as final.
-    while pending:
+    from concurrent.futures import ThreadPoolExecutor
+
+    def query(tile):
         _check(cancelled)
-        if request_count >= MAX_QUERIES:
-            raise ValueError(f"Lebensraumkarte: mehr als {MAX_QUERIES} Teilabfragen nötig; "
-                             "Ausschnitt verkleinern oder die Auflösung reduzieren. Zwischengespeicherte Kacheln bleiben erhalten.")
-        tile = pending.pop()
-        query_bounds = tile_bounds(bounds, resolution, tile)
         try:
-            records, _, reused = _features_for_tile(directory, tile, query_bounds, cancelled)
+            records, _, reused = _features_for_tile(directory, tile, tile_bounds(bounds, resolution, tile), cancelled)
+            return len(records) >= MAX_FEATURES, reused
         except ValueError as exc:
-            # An oversized feature payload is also a reason to subdivide.
             if "überschreitet 12 MB" not in str(exc):
                 raise
-            if not (children := split_tile(tile)):
-                raise ValueError("Lebensraum-Abfrage ist selbst für eine Rasterzelle zu groß.") from exc
-            pending.extend(reversed(children))
-            request_count += 1
-            subdivision_count += 1
-            continue
-        request_count += 1
-        network_count += not reused
-        if len(records) >= MAX_FEATURES:
-            if not (children := split_tile(tile)):
-                raise ValueError("Lebensraumdienst meldet mindestens 200 Polygone in einer einzelnen Rasterzelle. "
-                                 "Vollständigkeit nicht belegbar; Raster nicht als vollständig gespeichert.")
-            pending.extend(reversed(children))
-            subdivision_count += 1
-        else:
-            leaves.append(tile)
-        if progress and (request_count % 4 == 0 or not pending):
-            ratio = len(leaves) / max(len(tiles), len(leaves) + len(pending))
-            last_progress = max(last_progress, 5 + 62 * ratio)
-            progress(last_progress, f"Lebensraum-Abfragen {request_count} · fertige Kacheln {len(leaves)} · offen {len(pending)}")
+            return True, False
+
+    workers = 3 if len(tiles) >= 16 else 1
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        while pending:
+            _check(cancelled)
+            remaining = MAX_QUERIES - request_count
+            if remaining <= 0:
+                raise ValueError(f"Lebensraumkarte: mehr als {MAX_QUERIES} Teilabfragen nötig; "
+                                 "Ausschnitt verkleinern oder die Auflösung reduzieren. Zwischengespeicherte Kacheln bleiben erhalten.")
+            batch = [pending.pop() for _ in range(min(workers, remaining, len(pending)))]
+            # Read in tile order for deterministic mosaics even when responses arrive out of order.
+            for tile, (split, reused) in zip(batch, pool.map(query, batch)):
+                _check(cancelled)
+                request_count += 1
+                network_count += not reused
+                if split:
+                    children = split_tile(tile)
+                    if not children:
+                        raise ValueError("Lebensraumdienst meldet mindestens 200 Polygone oder zu viele Daten in einer einzelnen Rasterzelle. "
+                                         "Vollständigkeit nicht belegbar; Raster nicht als vollständig gespeichert.")
+                    pending.extend(reversed(children))
+                    subdivision_count += 1
+                else:
+                    leaves.append(tile)
+                    complete_cells += tile.width * tile.height
+                if progress and (request_count % 4 == 0 or not pending):
+                    percent = 5 + 62 * complete_cells / (width * height)
+                    progress(percent, f"Lebensraum-Abfragen {request_count} · fertige Kacheln {len(leaves)} · "
+                                      f"{100 * complete_cells / (width * height):.0f} % der Fläche")
     _check(cancelled)
     warnings, features_by_id = [], {}
     rejected = unknown = segment_count = returned_count = valid_count = 0
@@ -337,6 +344,7 @@ def download_habitat_window(asset, destination: Path, *, progress=None, cancelle
                 records, response_sha, _ = _features_for_tile(directory, tile, query_bounds, cancelled)
                 returned_count += len(records)
                 response_hashes.append((tile.key, response_sha))
+                tile_extent = box(*query_bounds).intersection(aoi)
                 entries, seen = [], set()
                 for record in records:
                     _check(cancelled)
@@ -361,11 +369,11 @@ def download_habitat_window(asset, destination: Path, *, progress=None, cancelle
                         geometry = force_2d(shape(record["geometry"]))
                         if not geometry.is_valid:
                             geometry = make_valid(geometry)
-                        polygons = list(_polygons(geometry.intersection(box(*query_bounds).intersection(aoi))))
+                        polygons = list(_polygons(geometry.intersection(tile_extent)))
                         if not polygons:
                             rejected += 1
                             continue
-                        geometry = unary_union(polygons)
+                        geometry = polygons[0] if len(polygons) == 1 else unary_union(polygons)
                     except (ValueError, TypeError, GEOSException):
                         rejected += 1
                         continue
@@ -379,10 +387,10 @@ def download_habitat_window(asset, destination: Path, *, progress=None, cancelle
                             [code, mapping(geometry)], sort_keys=True).encode()).hexdigest()[:20]
                     if identity in features_by_id:
                         previous = features_by_id[identity]
-                        previous["geometry"] = mapping(unary_union([shape(previous["geometry"]), geometry]))
+                        previous["parts"].append(geometry)
                     else:
                         features_by_id[identity] = {"type": "Feature", "id": identity,
-                            "properties": props, "geometry": mapping(geometry)}
+                            "properties": props, "parts": [geometry]}
                     semantic = habitat_rule(code)
                     entries.append((semantic.priority if semantic else 0, -geometry.area, identity, geometry, code))
                     segment_count += 1
@@ -413,6 +421,10 @@ def download_habitat_window(asset, destination: Path, *, progress=None, cancelle
         if fraction < .999:
             warnings.append(f"WSL-Lebensraumkarte deckt {fraction:.1%} der Ausgabezellen ab; nicht erfasste Flächen bleiben NoData und nutzen andere Quellen.")
         features = list(features_by_id.values())
+        for feature in features:
+            _check(cancelled)
+            parts = feature.pop("parts")
+            feature["geometry"] = mapping(parts[0] if len(parts) == 1 else unary_union(parts))
         feature_collection = {"type": "FeatureCollection", "features": features, "bbox": bounds,
             "crs": {"type": "name", "properties": {"name": "urn:ogc:def:crs:EPSG::2056"}},
             "source": {"collection": COLLECTION, "source_url": PRODUCT_URL, "attribution": ATTRIBUTION,

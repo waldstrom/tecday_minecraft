@@ -1,8 +1,8 @@
 """Chunk-local, reproducible adventure details for both Minecraft editions.
 
 Only 2-D rasters and sparse man-made structures persist in memory. Underground
-volume, aquatic habitats and small plants are recomputed identically by the
-Java and Bedrock writers when each 16 x 16 chunk is serialized.
+volume, aquatic habitats and small plants are generated once per 16 × 16
+chunk and streamed to the selected edition writers.
 """
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from .minecraft import (
     AIR, AMETHYST, AZALEA, BEDROCK, BROWN_MUSHROOM, COAL_ORE,
     COPPER_ORE, DEEPSLATE_DIAMOND_ORE, DEEPSLATE_IRON_ORE,
     DIAMOND_ORE, DIRT, FERN, FLOWERING_AZALEA, GLOWSTONE, GOLD_ORE,
-    GRASS, GRAVEL, IRON_ORE, KELP, LAPIS_ORE, MIN_Y, PALETTE,
+    GRASS, GRAVEL, IRON_ORE, KELP, KELP_PLANT, LAPIS_ORE, MIN_Y, PALETTE,
     RED_MUSHROOM, REDSTONE_ORE, SEAGRASS, SEA_LANTERN, SHORT_GRASS,
     STONE, STONE_BRICKS, VoxelExtras, WATER,
 )
@@ -23,6 +23,10 @@ CALCITE = next(i for i, (name, _, _) in enumerate(PALETTE) if name == "calcite")
 CLAY = next(i for i, (name, _, _) in enumerate(PALETTE) if name == "clay")
 SAND = next(i for i, (name, _, _) in enumerate(PALETTE) if name == "sand")
 MOSS_BLOCK = next(i for i, (name, _, _) in enumerate(PALETTE) if name == "moss_block")
+
+
+PLANT_SOILS = tuple(i for i, (name, _, _) in enumerate(PALETTE)
+                    if name in {"grass_block", "dirt", "moss_block", "coarse_dirt", "podzol"})
 
 
 def hash2(x: int, z: int, seed: int = 7139) -> int:
@@ -42,6 +46,7 @@ class DetailSettings:
     forest_mask: object = None
     exclusion_mask: object = None
     seed: int = 7139
+    floors: object = None
 
     def __post_init__(self):
         if self.mode not in ("classic", "lush", "adventure"):
@@ -73,9 +78,50 @@ def water_depth_grid(surfaces, *, max_depth=32, bathymetry_depths=None):
     return result
 
 
+def relief_materials(elevation, resolution):
+    """Procedural material fallback informed by measured slope and absolute elevation."""
+    import numpy as np
+
+    dz, dx = (np.gradient(elevation, resolution, axis=axis) if elevation.shape[axis] > 1 else 0.
+              for axis in (0, 1))
+    slope = np.hypot(dx, dz)
+    surface = np.full(elevation.shape, GRASS, dtype=np.uint8)
+    # Scree and exposed faces. High, shaded slopes retain snow on gentler shelves.
+    surface[slope > .75] = GRAVEL
+    surface[slope > 1.15] = STONE
+    snow = next(i for i, (name, _, _) in enumerate(PALETTE) if name == "snow_block")
+    snowline = 2900 - 160 * np.clip(dz, -1, 1)
+    surface[(elevation > snowline) & (slope < 1.2)] = snow
+    return surface
+
+
+def terrain_floors(heights, terrain_depth, water_depths=None):
+    """Place a thin foundation on flats and retain rock under slopes and cliffs."""
+    import numpy as np
+    from scipy.ndimage import minimum_filter
+
+    ground = np.asarray(heights, dtype=np.int16)
+    depth = int(terrain_depth)
+    skin = min(depth, 8)
+    valley = minimum_filter(ground, size=2 * depth + 1, mode="nearest")
+    floor = np.maximum(ground - depth, valley - skin)
+    # A sheer cliff needs a continuous exposed face down to its lowest neighbour.
+    np.minimum(floor, minimum_filter(ground, size=3, mode="nearest") - 1, out=floor)
+    if water_depths is not None:
+        water = water_depths > 0
+        floor[water] = np.minimum(floor[water], ground[water] - water_depths[water] - 2)
+        # Seal the land face of an abrupt measured lake bed, also across chunk edges.
+        shore = minimum_filter(np.where(water, floor, 32767).astype(np.int16), size=3, mode="nearest")
+        np.minimum(floor, shore, out=floor)
+    np.maximum(floor, MIN_Y, out=floor)
+    return floor
+
+
 def world_floor(heights, surfaces, terrain_depth, detail: DetailSettings | None):
     import numpy as np
 
+    if detail is not None and detail.floors is not None:
+        return int(detail.floors.min())
     floor = int(np.min(heights)) - int(terrain_depth)
     if detail is not None and detail.water_depths is not None:
         wet = (np.asarray(surfaces) == WATER)
@@ -92,49 +138,62 @@ def fill_chunk(cx, cz, heights, surfaces, extras, floor, section_floor, section_
 
     ny, nx = heights.shape
     blocks = np.zeros((section_ceiling - section_floor, 16, 16), dtype=np.uint8)
+    x0, z0 = cx * 16 - extras.x0, cz * 16 - extras.z0
+    row = slice(max(0, z0), min(ny, z0 + 16))
+    col = slice(max(0, x0), min(nx, x0 + 16))
+    lz = slice(row.start - z0, row.stop - z0)
+    lx = slice(col.start - x0, col.stop - x0)
     local_heights = np.full((16, 16), MIN_Y - 512, dtype=np.int16)
-    offsets = (extras.x0, extras.z0)
+    local_heights[lz, lx] = heights[row, col]
+    surface = np.zeros((16, 16), dtype=np.uint8)
+    surface[lz, lx] = surfaces[row, col]
     mode = detail.mode if detail is not None else "classic"
-    for lz in range(16):
-        iz = cz * 16 + lz - offsets[1]
-        if not 0 <= iz < ny:
-            continue
-        for lx in range(16):
-            ix = cx * 16 + lx - offsets[0]
-            if not 0 <= ix < nx:
-                continue
-            y = int(heights[iz, ix])
-            local_heights[lz, lx] = y
-            a, b = floor - section_floor, y - section_floor
-            blocks[a:b + 1, lz, lx] = STONE
-            blocks[max(a, b - 3):b, lz, lx] = DIRT
-            blocks[a, lz, lx] = BEDROCK
-            blocks[b, lz, lx] = int(surfaces[iz, ix])
-            if mode == "classic" and surfaces[iz, ix] == WATER:
-                blocks[max(a + 1, b - 2):b + 1, lz, lx] = WATER
-            elif mode != "classic" and y - floor > 22:
-                # Stratification with spatially changing geology, never one
-                # unbroken gray stone column from sea level to bedrock.
-                blocks[a + 1:max(a + 1, b - 23), lz, lx] = DEEPSLATE
-                vein = hash2(cx * 16 + lx, cz * 16 + lz, detail.seed)
-                if vein % 11 < 3 and b - a > 26:
-                    vein_y = a + 5 + ((vein >> 9) % max(1, b - a - 24))
-                    blocks[vein_y:min(vein_y + 3, b - 4), lz, lx] = (TUFF, CALCITE, GRAVEL)[vein % 3]
+    floors = np.full((16, 16), floor, dtype=np.int16)
+    if detail is not None and detail.floors is not None:
+        floors[lz, lx] = detail.floors[row, col]
+    ys = np.arange(section_floor, section_ceiling, dtype=np.int16)[:, None, None]
+    depth = local_heights - ys
+    solid = (ys >= floors) & (depth >= 0)
+    blocks[solid] = STONE
+    blocks[solid & (depth <= 3)] = DIRT
+    blocks[solid & (ys == floors)] = BEDROCK
+    np.copyto(blocks, surface, where=solid & (depth == 0))
+    if mode == "classic":
+        blocks[solid & (surface == WATER) & (depth <= 2) & (ys > floors)] = WATER
+    else:
+        xs = np.arange(cx * 16, cx * 16 + 16).astype(np.uint32)[None, :]
+        zs = np.arange(cz * 16, cz * 16 + 16).astype(np.uint32)[:, None]
+        random = xs * np.uint32(0x9E3779B1) ^ zs * np.uint32(0x85EBCA77)
+        random ^= np.uint32((detail.seed * 0xC2B2AE3D) & 0xffffffff)
+        random ^= random >> 16
+        random *= np.uint32(0x7FEB352D)
+        random ^= random >> 15
+        random = random * np.uint32(0x846CA68B) ^ (random >> 12)
+        thickness = local_heights - floors
+        blocks[solid & (depth >= 24) & (ys > floors)] = DEEPSLATE
+        vein_y = floors + 5 + ((random >> 9) % np.maximum(1, thickness - 24).astype(np.uint32)).astype(np.int16)
+        veins = (thickness > 26) & (random % 11 < 3) & (ys >= vein_y) & (ys < vein_y + 3) & (depth > 4)
+        np.copyto(blocks, np.asarray([TUFF, CALCITE, GRAVEL], dtype=np.uint8)[random % 3], where=veins)
 
-    if mode == "adventure" and blocks.shape[0] > 12:
+    if mode == "adventure" and np.any(local_heights - floors > 9):
         # The wave field is continuous across chunk edges. The three components
         # vary at different scales, so caverns have passages, bays and pockets.
         xs = (np.arange(16, dtype=np.float32) + cx * 16)[None, None, :]
         zs = (np.arange(16, dtype=np.float32) + cz * 16)[None, :, None]
         ys = np.arange(section_floor, section_ceiling, dtype=np.float32)[:, None, None]
-        phase = (np.sin(xs * .085 + ys * .043) + np.cos(zs * .079 - ys * .052) +
+        offset = (hash2(0, 0, detail.seed) % 6283) / 1000.
+        phase = (np.sin(xs * .085 + ys * .043 + offset) + np.cos(zs * .079 - ys * .052 - offset) +
                  np.sin(ys * .14 + xs * .023 + zs * .032))
-        within_rock = ((ys > floor + 4) & (ys < local_heights[None, :, :] - 4))
+        within_rock = ((ys > floors + 4) & (ys < local_heights[None, :, :] - 4))
+        if detail.water_depths is not None:
+            lake = np.zeros((16, 16), dtype=np.int16)
+            lake[lz, lx] = detail.water_depths[row, col]
+            within_rock &= (lake == 0) | (ys < local_heights - lake - 2)
         caves = (phase > 1.82) & within_rock & (blocks == STONE)
         caves |= (phase > 1.66) & within_rock & (blocks == DEEPSLATE)
         blocks[caves] = AIR
         # Exposed cave floors gain moss, tuff, occasional amethyst and light.
-        under_air = (blocks[:-1] != AIR) & (blocks[1:] == AIR)
+        under_air = ((blocks[:-1] == STONE) | (blocks[:-1] == DEEPSLATE)) & caves[1:]
         xhash = (np.arange(16, dtype=np.int64) + cx * 16).astype("uint32") * np.uint32(73856093)
         zhash = (np.arange(16, dtype=np.int64) + cz * 16).astype("uint32") * np.uint32(19349663)
         yhash = (np.arange(section_floor, section_ceiling - 1, dtype=np.int64) & 0xFFFFFFFF).astype("uint32") * np.uint32(83492791)
@@ -159,7 +218,7 @@ def fill_chunk(cx, cz, heights, surfaces, extras, floor, section_floor, section_
         ore_hash ^= ore_hash >> 16
         depth = local_heights[None, :, :] - ys
         rock = ((blocks == STONE) | (blocks == DEEPSLATE))
-        ore_region = rock & (depth >= 6) & (ys >= floor + 3) & (((ore_hash >> 14) & 1023) < 27)
+        ore_region = rock & (depth >= 6) & (ys >= floors + 3) & (((ore_hash >> 14) & 1023) < 27)
         kind = (ore_hash >> 5) & 63
         for condition, normal, deep in (
             (kind < 22, COAL_ORE, COAL_ORE),
@@ -175,65 +234,54 @@ def fill_chunk(cx, cz, heights, surfaces, extras, floor, section_floor, section_
             blocks[selected & (blocks == DEEPSLATE)] = deep
 
     if mode != "classic":
-        for lz in range(16):
-            iz = cz * 16 + lz - extras.z0
-            if not 0 <= iz < ny:
-                continue
-            for lx in range(16):
-                ix = cx * 16 + lx - extras.x0
-                if not 0 <= ix < nx:
-                    continue
-                y = int(local_heights[lz, lx])
-                top = y - section_floor
-                random = hash2(cx * 16 + lx, cz * 16 + lz, detail.seed)
-                surface = int(surfaces[iz, ix])
-                if surface == WATER:
-                    depth = int(detail.water_depths[iz, ix]) if detail.water_depths is not None else 3
-                    bottom = max(1, top - depth)
-                    if top > bottom:
-                        blocks[bottom + 1:top + 1, lz, lx] = WATER
-                        blocks[bottom, lz, lx] = (SAND, GRAVEL, CLAY)[(random >> 8) % 3]
-                        if depth >= 4 and random % 67 == 0:
-                            blocks[bottom, lz, lx] = SEA_LANTERN
-                        elif depth >= 5 and random % 19 == 0:
-                            stalk = min(depth - 2, 3 + ((random >> 12) % 7))
-                            blocks[bottom + 1:bottom + 1 + stalk, lz, lx] = KELP
-                        elif depth >= 3 and random % 5 == 0:
-                            blocks[bottom + 1, lz, lx] = SEAGRASS
-                        elif depth >= 5 and random % 17 == 0:
-                            blocks[bottom, lz, lx] = MOSS_BLOCK
-                    continue
-                if not section_floor <= y + 1 < section_ceiling:
-                    continue
-                if detail.exclusion_mask is not None and detail.exclusion_mask[iz, ix]:
-                    continue
-                if surface not in (GRASS, DIRT, MOSS_BLOCK) and not (
-                    PALETTE[surface][0] in ("coarse_dirt", "podzol")):
-                    continue
-                forest = bool(detail.forest_mask[iz, ix]) if detail.forest_mask is not None else False
-                if forest:
-                    if random % 17 == 0:
-                        plant = AZALEA if random & 128 else FLOWERING_AZALEA
-                    elif random % 13 == 0:
-                        plant = RED_MUSHROOM if random & 16 else BROWN_MUSHROOM
-                    elif random % 3 == 0:
-                        plant = FERN
-                    else:
-                        continue
-                else:
-                    if random % 7 != 0:
-                        continue
-                    plant = FERN if random & 32 else SHORT_GRASS
-                blocks[top + 1, lz, lx] = plant
+        wet = surface == WATER
+        if wet.any():
+            depths = np.full((16, 16), 3, dtype=np.int16)
+            if detail.water_depths is not None:
+                depths[lz, lx] = detail.water_depths[row, col]
+            bottom = np.maximum(floors + 1, local_heights - depths)
+            depths = local_heights - bottom
+            bed = np.asarray([SAND, GRAVEL, CLAY], dtype=np.uint8)[(random >> 8) % 3]
+            light = wet & (depths >= 4) & (random % 67 == 0)
+            kelp = wet & ~light & (depths >= 5) & (random % 19 == 0)
+            grass = wet & ~light & ~kelp & (depths >= 3) & (random % 5 == 0)
+            bed[wet & ~light & ~kelp & ~grass & (depths >= 5) & (random % 17 == 0)] = MOSS_BLOCK
+            bed[light] = SEA_LANTERN
+            blocks[wet & (ys > bottom) & (depth >= 0)] = WATER
+            np.copyto(blocks, bed, where=wet & (ys == bottom) & (depths > 0))
+            stalk = np.minimum(depths - 2, 3 + ((random >> 12) % 7).astype(np.int16))
+            blocks[kelp & (ys > bottom) & (ys < bottom + stalk)] = KELP_PLANT
+            blocks[kelp & (ys == bottom + stalk)] = KELP
+            blocks[grass & (ys == bottom + 1)] = SEAGRASS
 
-    for key, block in extras.chunks.get((cx, cz), {}).items():
-        y, lz, lx = (key >> 8) + MIN_Y, (key >> 4) & 15, key & 15
-        if section_floor <= y < section_ceiling:
-            blocks[y - section_floor, lz, lx] = block
+        forest = np.zeros((16, 16), dtype=bool)
+        if detail.forest_mask is not None:
+            forest[lz, lx] = detail.forest_mask[row, col]
+        eligible = np.isin(surface, PLANT_SOILS)
+        if detail.exclusion_mask is not None:
+            eligible[lz, lx] &= ~detail.exclusion_mask[row, col]
+        plants = np.zeros((16, 16), dtype=np.uint8)
+        plants[~forest & (random % 7 == 0)] = SHORT_GRASS
+        plants[~forest & (random % 7 == 0) & ((random & 32) != 0)] = FERN
+        plants[forest & (random % 3 == 0)] = FERN
+        mushrooms = forest & (random % 13 == 0)
+        plants[mushrooms] = BROWN_MUSHROOM
+        plants[mushrooms & ((random & 16) != 0)] = RED_MUSHROOM
+        shrubs = forest & (random % 17 == 0)
+        plants[shrubs] = FLOWERING_AZALEA
+        plants[shrubs & ((random & 128) != 0)] = AZALEA
+        np.copyto(blocks, plants, where=eligible & (plants != AIR) & (depth == -1))
+
+    overlay = extras.chunks.get((cx, cz))
+    if overlay:
+        keys, values = overlay.arrays()
+        y = (keys >> 8) + MIN_Y - section_floor
+        inside = (y >= 0) & (y < len(blocks))
+        blocks[y[inside], (keys[inside] >> 4) & 15, keys[inside] & 15] = values[inside]
     return blocks
 
 
-def add_cave_entrance(extras: VoxelExtras, heights, surfaces, exclusion, depth, *, seed=7139):
+def add_cave_entrance(extras: VoxelExtras, heights, surfaces, exclusion, depth, *, seed=7139, floors=None):
     """A visible walk-down entrance and reachable chamber near the AOI centre.
 
     This is a sparse overlay, unlike the bulk cave volume generated per chunk.
@@ -257,6 +305,18 @@ def add_cave_entrance(extras: VoxelExtras, heights, surfaces, exclusion, depth, 
         if any(exclusion[iz + dz, ix + n] or surfaces[iz + dz, ix + n] == WATER
                for n in range(steps + 5) for dz in (-1, 0, 1)):
             continue
+        # A chamber needs a stone roof, a foundation and dry land over its full footprint.
+        room = np.s_[iz-5:iz+6, ix+steps-1:ix+steps+9]
+        if (np.any(exclusion[room]) or np.any(surfaces[room] == WATER)
+                or heights[room].min() < ground - steps + 6):
+            continue
+        if floors is not None:
+            if floors[room].max() >= ground - steps - 2:
+                continue
+            corridor = np.s_[iz-1:iz+2, ix:ix+steps]
+            steps_y = ground - np.arange(steps)
+            if np.any(floors[corridor] >= steps_y - 1) or np.any(heights[corridor] < steps_y - 1):
+                continue
         for n in range(steps):
             x, z = extras.x0 + ix + n, extras.z0 + iz
             walk_y = ground - n

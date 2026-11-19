@@ -84,11 +84,14 @@ def _safe_properties(properties):
 def vector_layer(project, category, bounds, size=768, limit=2500):
     from shapely import force_2d, make_valid
     from shapely.geometry import box, mapping, shape
-    from .processing import _vector_features
+    from .processing import _vector_features, building_footprint
     paths = _paths(project, category)
     warnings, features = [], []
     clipped = box(*bounds)
     truncated = False
+    overview = category == "buildings" and max(bounds[2]-bounds[0], bounds[3]-bounds[1]) > 1500
+    if category == "buildings":
+        limit = min(limit, 600 if overview else 1000)
     if category == "semantics":
         data = json.loads(Path(paths[0]).read_text(encoding="utf-8")) if paths else {}
         iterator = ({"geometry": shape(f["geometry"]), "properties": f.get("properties", {}),
@@ -96,10 +99,17 @@ def vector_layer(project, category, bounds, size=768, limit=2500):
                     for f in data.get("features", []) if f.get("geometry"))
     else:
         iterator = _vector_features(paths, category, bounds, warnings, lambda: False,
-                                    project.get("paths", {}).get("tlm", []))
+                                    project.get("paths", {}).get("tlm", []), overview=overview,
+                                    footprints_only=category == "buildings")
     tolerance = max(bounds[2] - bounds[0], bounds[3] - bounds[1]) / size * .35
     for source in iterator:
-        geom = force_2d(source["geometry"])
+        geometry = source["geometry"]
+        if overview:
+            geom = geometry.envelope
+        elif category == "buildings" and source.get("surface_3d"):
+            geom = building_footprint(geometry)
+        else:
+            geom = force_2d(geometry)
         if not geom.is_valid:
             geom = make_valid(geom)
         if geom.is_empty or not geom.intersects(clipped):
@@ -117,7 +127,7 @@ def vector_layer(project, category, bounds, size=768, limit=2500):
         warnings.append(f"Kartenvorschau auf {limit} Objekte begrenzt. Für weitere Details hineinzoomen.")
     return {"type": "FeatureCollection", "crs": {"type": "name", "properties": {"name": "EPSG:2056"}},
             "bbox": bounds, "features": features, "feature_count": len(features),
-            "truncated": truncated, "warnings": warnings}
+            "truncated": truncated, "representation": "envelopes" if overview else "geometry", "warnings": warnings}
 
 
 def raster_layer(project, category, bounds, size=768):

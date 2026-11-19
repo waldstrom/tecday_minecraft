@@ -18,11 +18,18 @@ from geocraft.bedrock import (
 from geocraft.minecraft import AIR, BRICKS, GRASS, PALETTE, WATER, VoxelExtras, write_world
 
 
-def decode_subchunk(raw):
+def decode_subchunk(raw, layer=0):
     """Independent on-disk reader using nbtlib for every persistent palette."""
     stream = io.BytesIO(raw)
     version, layers, section_y = struct.unpack("<BBb", stream.read(3))
-    assert version == 9 and layers == 1
+    assert version == 9 and layers in (1, 2)
+    stores = [decode_storage(stream) for _ in range(layers)]
+    assert stream.read() == b""
+    grid, palette = stores[layer]
+    return section_y, grid, palette
+
+
+def decode_storage(stream):
     header = stream.read(1)[0]
     assert not header & 1  # A persisted file must never contain runtime IDs.
     bits = header >> 1
@@ -36,11 +43,10 @@ def decode_subchunk(raw):
     else:
         indexes, palette_count = [0] * 4096, 1
     palette = [nbtlib.File.parse(stream, byteorder="little") for _ in range(palette_count)]
-    assert stream.read() == b""
     assert max(indexes) < len(palette)
     # Return the application's [Y,Z,X] orientation.
     grid = np.asarray(indexes).reshape(16, 16, 16).transpose(2, 1, 0)
-    return section_y, grid, palette
+    return grid, palette
 
 
 def read_database_copy(path, temporary):

@@ -139,8 +139,8 @@ def create_app(data_dir: Path, shutdown_callback=None, shutdown_token: str | Non
         }
 
     @app.get("/api/projects")
-    def list_projects():
-        return store.list("projects")
+    def list_projects(summary: bool = False):
+        return store.project_choices() if summary else store.list("projects")
 
     @app.get("/api/sources")
     def sources():
@@ -225,6 +225,15 @@ def create_app(data_dir: Path, shutdown_callback=None, shutdown_token: str | Non
         project = dict(project, _workflow_options=options.model_dump(exclude_unset=True))
         return start(project, "workflow")
 
+    @app.get("/api/projects/{project_id}/relief")
+    def project_relief(project_id: str):
+        from .processing import preview_relief
+        project = project_or_404(project_id)
+        try:
+            return preview_relief(project)
+        except (ValueError, OSError) as exc:
+            raise HTTPException(422, str(exc)) from exc
+
     @app.get("/api/projects/{project_id}/map-layers")
     def project_layers(project_id: str):
         from .project_maps import map_layers
@@ -304,8 +313,8 @@ def create_app(data_dir: Path, shutdown_callback=None, shutdown_token: str | Non
         return store.put("projects", project)
 
     @app.get("/api/jobs")
-    def list_jobs():
-        return store.list("jobs")[:100]
+    def list_jobs(project_id: str | None = None, limit: int = 100):
+        return store.latest_jobs(project_id=project_id, limit=max(1, min(limit, 100)))
 
     @app.get("/api/jobs/{job_id}")
     def get_job(job_id: str):

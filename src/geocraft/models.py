@@ -19,6 +19,7 @@ class ProjectSettings(BaseModel):
     ], min_length=4, max_length=4)
     resolution: float = Field(default=2.0, ge=0.5, le=16.0)
     vertical_scale: float = Field(default=1.0, ge=0.1, le=10.0)
+    relief_mode: Literal["auto", "fixed"] = "auto"
     base_y: int = Field(default=48, ge=-48, le=200)
     terrain_depth: int = Field(default=40, ge=1, le=64)
     max_height: int = Field(default=319, ge=64, le=319)
@@ -58,6 +59,8 @@ class ProjectSettings(BaseModel):
             raise ValueError("Bitte Schweizer LV95-Koordinaten (EPSG:2056) verwenden.")
         width = math.ceil((x1 - x0) / self.resolution)
         height = math.ceil((y1 - y0) / self.resolution)
+        if width < 2 or height < 2:
+            raise ValueError("Der Ausschnitt muss mindestens 2 × 2 Blöcke umfassen.")
         if width > 4096 or height > 4096 or width * height > 4096 * 4096:
             raise ValueError(
                 "Maximal 4096 × 4096 Blöcke pro Projekt (High-End-Modus). "

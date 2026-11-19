@@ -21,18 +21,20 @@ class Store:
             conn.execute("PRAGMA journal_mode=WAL")
             conn.execute("CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, payload TEXT NOT NULL)")
             conn.execute("CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, payload TEXT NOT NULL)")
-        # A stopped process cannot truthfully retain a running job.
-        for job in self.list("jobs"):
-            if job["status"] in ("queued", "running", "cancelling"):
-                job.update(status="interrupted", finished_at=now(),
-                           message="Der vorherige Dienst wurde beendet. Auftrag erneut starten.")
-                self.put("jobs", job)
+            conn.execute("CREATE INDEX IF NOT EXISTS jobs_by_project ON jobs(json_extract(payload, '$.project_id'))")
+            conn.execute("CREATE INDEX IF NOT EXISTS jobs_by_status ON jobs(json_extract(payload, '$.status'))")
+        # Only unfinished jobs need recovery, including those from an older version.
+        for job in self.latest_jobs(active_only=True, limit=-1):
+            job.update(status="interrupted", finished_at=now(),
+                       message="Der vorherige Dienst wurde beendet. Auftrag erneut starten.")
+            self.put("jobs", job)
         # Existing 1.0 projects keep their established semantic appearance.
         # New projects use the imagery defaults from ProjectSettings.
         from .models import PATH_CATEGORIES
         for project in self.list("projects"):
             before = json.dumps(project, sort_keys=True)
             project.setdefault("color_mode", "semantic")
+            project.setdefault("relief_mode", "auto")
             project.setdefault("material_palette", "balanced")
             project.setdefault("color_roofs", False)
             project.setdefault("orthophoto_year", None)
@@ -76,6 +78,25 @@ class Store:
         with self.connect() as conn:
             rows = conn.execute(f"SELECT payload FROM {table} ORDER BY rowid DESC").fetchall()
         return [json.loads(row[0]) for row in rows]
+
+    def latest_jobs(self, *, project_id=None, active_only=False, limit=100):
+        clauses, params = [], []
+        if project_id:
+            clauses.append("json_extract(payload, '$.project_id') = ?")
+            params.append(project_id)
+        if active_only:
+            clauses.append("json_extract(payload, '$.status') IN ('queued','running','cancelling')")
+        where = " WHERE " + " AND ".join(clauses) if clauses else ""
+        with self.connect() as conn:
+            rows = conn.execute("SELECT payload FROM jobs" + where + " ORDER BY rowid DESC LIMIT ?",
+                                (*params, limit)).fetchall()
+        return [json.loads(row[0]) for row in rows]
+
+    def project_choices(self):
+        with self.connect() as conn:
+            rows = conn.execute("SELECT id, json_extract(payload,'$.name'), json_extract(payload,'$.demo') "
+                                "FROM projects ORDER BY rowid DESC").fetchall()
+        return [dict(id=key, name=name, demo=bool(demo)) for key, name, demo in rows]
 
     def create_project(self, settings: dict) -> dict:
         from .models import PATH_CATEGORIES

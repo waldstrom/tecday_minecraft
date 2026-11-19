@@ -179,7 +179,7 @@ def _download_one(asset: dict, directory: Path, progress, cancelled) -> tuple[Pa
                         if total is not None and current > total:
                             raise CatalogError("Der Download ist größer als angekündigt; Datei bleibt ungeprüft.")
                         now = time.monotonic()
-                        if now - last_report >= 0.2:
+                        if now - last_report >= 1.5:
                             ratio = min(0.99, current / total) if total else 0.0
                             suffix = f" / {total / 1024**2:.1f} MiB" if total else " (Gesamtgröße unbekannt)"
                             progress(ratio, f"{asset.get('filename', target.name)}: {current / 1024**2:.1f} MiB{suffix}")
