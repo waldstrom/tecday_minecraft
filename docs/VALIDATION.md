@@ -1,5 +1,13 @@
 # Prüfstand der ausgelieferten Version
 
+## Gewässerprüfung in 1.3.1
+
+Olten, derselbe 4096 × 4096 m große Ausschnitt bei 1 m pro Block. Die Schweizer Overpass-Abfrage lieferte 274 Geometrien einschließlich der Aare-Ufer und ihrer Inseln. Die Anzahl der Wasserspalten im Ausschnitt stieg von 52.191 auf 675.077.
+
+Die unabhängige Stichprobe liegt auf einem 48-m-Raster im OSM-Aarepolygon (Relation 407984), mindestens 8 m vom Ufer und 15 m von Brücken entfernt. In 1.3.0 enthielten 0 von 168 Stellen auf Geländehöhe Wasser. In 1.3.1 enthielten 168 von 168 Stellen in den Anvil-Regionen und in der Bedrock-LevelDB den Block `minecraft:water`. An der Bahnhofbrücke lagen bei X=−212, Z=−71 Wasser auf Y=−47, Luft auf Y=−46 und das Deck auf Y=−37.
+
+Der Olten-Export nutzt ein abgeleitetes Tiefenmodell. Der OSM-Datenausschnitt enthielt eine kartierte Innentür und keine Raumgrundrisse. Die Offline-Tests decken kartierte Zimmer mit Ebenenangaben, geteilte Uferpolygone, trockene Inseln, wasserführende Durchlässe und zusammenhängende Tunnel unter einem Flussbett ab.
+
 ## GeoCraft Studio 1.3.0
 
 Vergleichsbasis ist der Stand nach PR #3 auf `main` (`8bb04d2`). Die Prüfungen für 1.3 wurden unter Linux mit Python 3.12 durchgeführt.

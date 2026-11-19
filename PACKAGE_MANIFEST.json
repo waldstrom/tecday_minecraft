@@ -1,6 +1,6 @@
 {
   "name": "GeoCraft Studio",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "created_date": "2026-11-19",
   "files": [
     {
@@ -35,8 +35,8 @@
     },
     {
       "path": "README.md",
-      "sha256": "326a3ebfcbbe7da2c0e207a8254871e31303428899339305abb472fba98684d2",
-      "bytes": 25139
+      "sha256": "ab0699475948857fc3b369e00e1df76f682374647ad599a396d826a96a78d90a",
+      "bytes": 26090
     },
     {
       "path": "START_HIER.txt",
@@ -85,8 +85,8 @@
     },
     {
       "path": "docs/VALIDATION.md",
-      "sha256": "6e71214db331d94cc924274147343413e073a6ac8d1cace0f27ec4ce2510993b",
-      "bytes": 14058
+      "sha256": "dd71e95736eada123075cef5663378749dbdda1f4a0590ccf9831eaa275cd144",
+      "bytes": 15103
     },
     {
       "path": "docs/images/eigernordwand-1-3.png",
@@ -125,7 +125,7 @@
     },
     {
       "path": "pyproject.toml",
-      "sha256": "dd1a0dc01fc5196c4105dc97562d7df2cc774c6a1ba44a9f8aa009fef61ac6c4",
+      "sha256": "d1a63e0ac6f0d903661ed61f55a9b86f54a45dadbc76663d5a933c1120e4c769",
       "bytes": 1046
     },
     {
@@ -170,7 +170,7 @@
     },
     {
       "path": "src/geocraft/__init__.py",
-      "sha256": "e33cc1f80d9ce3a3d251ed0b1550b7b53509097261f7e937b198b61050fcfee2",
+      "sha256": "5f12f3d163f1d360be86572ade0483923acf8efdfa140d1a3f872861a9b0682b",
       "bytes": 104
     },
     {
@@ -230,13 +230,13 @@
     },
     {
       "path": "src/geocraft/minecraft.py",
-      "sha256": "1c616a0dc7b7fcae4b35983a76812aa3e852ccd1673aa8199f3065d18ad81892",
-      "bytes": 18593
+      "sha256": "aabede610a50f203f7e1a17ebf8ceb3fc454eb69ebd38974ce01f47fc75d3b38",
+      "bytes": 18606
     },
     {
       "path": "src/geocraft/models.py",
-      "sha256": "99c6b253ef5fc5c5f476dc462cbe6265c242bdd1a5f2257725ce23362a0e2472",
-      "bytes": 4955
+      "sha256": "9de807297ddb92dbc558632d03d558b61f89252d6f9200fac9ce7e1c1585a144",
+      "bytes": 4972
     },
     {
       "path": "src/geocraft/orthophoto.py",
@@ -244,14 +244,24 @@
       "bytes": 14065
     },
     {
+      "path": "src/geocraft/osm.py",
+      "sha256": "c7295e32516d6e33ee305e249f8d7ce5d6180fa4c14950edc85962a171dbae28",
+      "bytes": 9358
+    },
+    {
       "path": "src/geocraft/palette.py",
       "sha256": "e1815d9cc7f1ef5c0aaec67efdff06df3039ee2b01738a23e3986462fe93a7c7",
       "bytes": 4487
     },
     {
+      "path": "src/geocraft/passages.py",
+      "sha256": "99759a0fa7b46a60a1b30863ac873c7f6ef5ba0758c3bd4b2585e4a742eecd39",
+      "bytes": 11118
+    },
+    {
       "path": "src/geocraft/processing.py",
-      "sha256": "e7c4730af423bcd61eda5622fc799cff2039076a3cef3d166bd028e869d67d6d",
-      "bytes": 117078
+      "sha256": "8bfe72556d1476ecc2035f775d530a54edb246ddf4aeb98992d065d460942a05",
+      "bytes": 120064
     },
     {
       "path": "src/geocraft/project_maps.py",
@@ -270,13 +280,13 @@
     },
     {
       "path": "src/geocraft/semantic_sources.py",
-      "sha256": "1225939e544b1c7ee8369ff3e0ff9c694b79f5b74e2d7b4dd78fa16492aafb47",
-      "bytes": 8180
+      "sha256": "c625d127c3b8e0e2e4c5e8c660548b8dda1921cbebee015bb53f699a373114ab",
+      "bytes": 8960
     },
     {
       "path": "src/geocraft/semantics.py",
-      "sha256": "72be704619adb169c53242bed2cbf97c7af491490e33e070bfa9301589f7570a",
-      "bytes": 14048
+      "sha256": "ce0c470ec1fe3b8cccef916f0da04eb79cacd833405b6024b68af9512f1e1853",
+      "bytes": 15112
     },
     {
       "path": "src/geocraft/server.py",
@@ -285,28 +295,28 @@
     },
     {
       "path": "src/geocraft/sources.py",
-      "sha256": "fbabd6e183e81ed0796091e70e5ad9edba8c0c2366dea1803165831c0651aa59",
-      "bytes": 18503
+      "sha256": "a76f885590209bdbcec0e600ccf6b28271f975dd8effec09ca63aa29303ca602",
+      "bytes": 19007
     },
     {
       "path": "src/geocraft/store.py",
-      "sha256": "3b27f150f02fb957a84eadd754c1115b9e505215e1934f643e68cde28a2e0234",
-      "bytes": 5349
+      "sha256": "811066150d86f2e5b3b7731d0b90f88d2e7d1d9b2370da6473ee59852ad44691",
+      "bytes": 5724
     },
     {
       "path": "src/geocraft/vegetation.py",
-      "sha256": "3e41a481b78cd10eb373341045ca80579f6ad9d2677e53fc0bc925c6f5ceb1fd",
-      "bytes": 18596
+      "sha256": "39a3d25ecf46dcac0092c757995f103b8088af4a18c4dcf87e697bcde294c462",
+      "bytes": 18751
     },
     {
       "path": "src/geocraft/web/app.js",
-      "sha256": "82cb139b801eb4167272c861862aa73251394d008fee2bef0d4e8a38466bfeeb",
-      "bytes": 80578
+      "sha256": "2ac73c9ece6c97a0918c57b7cfc4d9dfee10ee95ffeb7b93449f3f5526a7e0ad",
+      "bytes": 80629
     },
     {
       "path": "src/geocraft/web/index.html",
-      "sha256": "5ceffde5575a12acc13c809c6c234f9b7879cf44ad9462fe0fd325fe3ae88889",
-      "bytes": 38285
+      "sha256": "79a8cc83105ab84dd2f86dfbbc3a3041ec9c291dbe3f3278f681e6d9c2501de0",
+      "bytes": 38519
     },
     {
       "path": "src/geocraft/web/styles.css",
@@ -315,8 +325,8 @@
     },
     {
       "path": "src/geocraft/workflow.py",
-      "sha256": "6a71e2e5b58ae1f71f14f254226e5b5a6034a8f95a0cd109811b2e801b8272f3",
-      "bytes": 11937
+      "sha256": "6fc5a051e407f16161e2f0cf05a736547dcc491e519acee8f9768da2b69b927f",
+      "bytes": 13533
     },
     {
       "path": "src/geocraft/worldgen.py",
@@ -364,6 +374,11 @@
       "bytes": 11345
     },
     {
+      "path": "tests/test_hydro_crossings.py",
+      "sha256": "a82b701e093f0bb63c38f3777a9a3a5f225dcec45a8a8c3e89f2f30303430bfe",
+      "bytes": 8827
+    },
+    {
       "path": "tests/test_launcher.py",
       "sha256": "9efeb699fa44a6ecd096c4a7a302fe802a6209083e71260c7fd05a212f73aeb7",
       "bytes": 2792
@@ -400,8 +415,8 @@
     },
     {
       "path": "tests/test_semantics.py",
-      "sha256": "e50cb95e5c89b7012ffbfc6e5ff5081ecc0c73d16f5c79ed72a10d92bb71a5ee",
-      "bytes": 5413
+      "sha256": "99f76f7276a12d53a5031b6abb5ac13e9dda7a8f272bb69452c7e55b70c11c9c",
+      "bytes": 5452
     },
     {
       "path": "tests/test_server.py",

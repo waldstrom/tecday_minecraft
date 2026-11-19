@@ -91,6 +91,7 @@ JUNGLE_LEAVES = _detail_block("jungle_leaves",
 BIRCH_LOG = _detail_block("birch_log", {"axis": "y"}, (201, 197, 171))
 BIRCH_LEAVES = _detail_block("birch_leaves",
     {"distance": "1", "persistent": "true", "waterlogged": "false"}, (105, 147, 67))
+RAIL_NS = 20
 RAIL_EW = _detail_block("rail", {"shape": "east_west", "waterlogged": "false"}, (138, 127, 107))
 COAL_ORE = _detail_block("coal_ore", {}, (91, 90, 88))
 IRON_ORE = _detail_block("iron_ore", {}, (149, 125, 107))

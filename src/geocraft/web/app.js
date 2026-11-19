@@ -10,7 +10,7 @@ const state = {
   mapScale: 2.1, mapBounds: null, mapKey: "", mapReady: false, mapTimer: null, mapGeneration: 0,
   mapView: null, mapTool: "pan", mapDrag: null, basemapReady: false,
   localLayers: [], localLayerProject: null, visibleLayers: new Set(),
-  layerStatuses: new Map(), layerGeneration: 0, layersRequest: 0, semanticSources: ["wetlands", "dry_grasslands", "public_transport"],
+  layerStatuses: new Map(), layerGeneration: 0, layersRequest: 0, semanticSources: ["osm_waterways", "wetlands", "dry_grasslands", "public_transport"],
 };
 const ACTIVE_STATES = new Set(["queued", "pending", "running", "starting", "cancelling", "cancel_requested"]);
 const SUCCESS_STATES = new Set(["completed", "succeeded", "success", "done"]);
@@ -234,7 +234,7 @@ async function saveProject() {
 }
 function setForm(project) {
   $("relief-readout").textContent = "";
-  state.mapView = null; state.semanticSources = Array.isArray(project.semantic_sources) ? [...project.semantic_sources] : ["wetlands", "dry_grasslands", "public_transport"];
+  state.mapView = null; state.semanticSources = Array.isArray(project.semantic_sources) ? [...project.semantic_sources] : ["osm_waterways", "wetlands", "dry_grasslands", "public_transport"];
   document.querySelectorAll("[data-semantic-source]").forEach((input) => { input.checked = state.semanticSources.includes(input.dataset.semanticSource); });
   const bbox = project.bbox_lv95 || [2630244, 1267244, 2630756, 1267756];
   const values = {
@@ -290,7 +290,7 @@ async function loadProject(id) {
 function newProject() {
   if (jobActive()) return;
   state.project = null; state.plan = null; state.job = null; state.savedPayload = "";
-  state.mapView = null; state.semanticSources = ["wetlands", "dry_grasslands", "public_transport"]; resetLocalLayers();
+  state.mapView = null; state.semanticSources = ["osm_waterways", "wetlands", "dry_grasslands", "public_transport"]; resetLocalLayers();
   document.querySelectorAll("[data-semantic-source]").forEach((input) => { input.checked = true; });
   rememberProject(null);
   for (const [id, value] of Object.entries(FORM_DEFAULTS)) $(id).value = value;

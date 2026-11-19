@@ -9,14 +9,14 @@ from pathlib import Path
 
 def semantic_extent_warning(project: dict) -> str | None:
     """Warn early when optional identify queries exceed their safe AOI limit."""
-    if project.get("demo") or not project.get("semantic_sources"):
+    if project.get("demo") or not any(s != "osm_waterways" for s in project.get("semantic_sources", [])):
         return None
     from .semantic_sources import MAX_AOI_METRES
     x_min, y_min, x_max, y_max = project["bbox_lv95"]
     if max(x_max - x_min, y_max - y_min) <= MAX_AOI_METRES:
         return None
     return (
-        f"Zusätzliche thematische Vektorquellen übersprungen: Ausschnitt größer als "
+        f"Amtliche Zusatzabfragen übersprungen: Ausschnitt größer als "
         f"{MAX_AOI_METRES} m. Die Minecraft-Welten werden ohne diese optionalen "
         "Objekte erstellt; für die Zusatzquellen ein kleineres Gebiet wählen."
     )
@@ -214,29 +214,63 @@ def prepare_semantic_sources(project: dict, data_dir: Path, *, reuse_local=True,
     warning = semantic_extent_warning(project)
     if warning:
         progress(47, warning)
-        return {"path": None, "sources": [], "warnings": [warning],
-                "feature_count": 0, "skipped": True}
+        selections = [key for key in selections if key == "osm_waterways"]
+        if not selections:
+            return {"path": None, "sources": [], "warnings": [warning],
+                    "feature_count": 0, "skipped": True}
     key = hashlib.sha256(json.dumps({"bbox": project["bbox_lv95"],
         "sources": sorted(selections), "schema": 1}, sort_keys=True).encode()).hexdigest()[:20]
     directory = Path(data_dir) / "semantics"
     directory.mkdir(parents=True, exist_ok=True)
     target = directory / f"aoi-{key}.geojson"
-    if reuse_local and target.is_file():
-        payload = json.loads(target.read_text(encoding="utf-8"))
+    cached = {}
+    if target.is_file():
+        try:
+            cached = json.loads(target.read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            pass
+    records = {r["id"]: r for r in cached.get("sources", [])}
+    pending = [key for key in selections if not reuse_local or
+               records.get(key, {}).get("status") not in ("available", "possibly_truncated")]
+    if not pending:
         progress(50, "Gespeicherte thematische Geodaten wiederverwenden")
-        return {"path": str(target), "sources": payload.get("sources", []),
-                "warnings": payload.get("warnings", []), "feature_count": len(payload.get("features", [])),
-                "reused": True}
+        messages = list(cached.get("warnings", []))
+        if warning and warning not in messages:
+            messages.append(warning)
+        return {"path": str(target), "sources": cached["sources"], "warnings": messages,
+                "feature_count": len(cached.get("features", [])), "reused": True}
     from .semantic_sources import fetch_semantic_features
-    progress(47, "Thematische Schweizer Geodaten für den Ausschnitt abrufen")
-    response = fetch_semantic_features(project["bbox_lv95"], selections, cancelled=cancelled)
+    progress(47, "Thematische Geodaten für den Ausschnitt abrufen")
+    response = fetch_semantic_features(project["bbox_lv95"], pending, cancelled=cancelled)
+    keep = set(selections) - set(pending)
+    for i, record in enumerate(response["sources"]):
+        key = record["id"]
+        if record["status"] == "unavailable" and records.get(key, {}).get("status") in ("available", "possibly_truncated"):
+            keep.add(key)
+            response["sources"][i] = records[key]
+            response["warnings"].append(f"{record['title']}: gespeicherter Stand vom {records[key].get('fetched_at', '?')} verwendet.")
+    response["sources"].extend(records[key] for key in selections if key not in pending)
+    response["features"]["features"].extend(f for f in cached.get("features", [])
+        if f.get("properties", {}).get("_semantic_source") in keep)
+    if warning:
+        response["warnings"].append(warning)
     collection = dict(response["features"])
     collection.update(sources=response.get("sources", []), warnings=response.get("warnings", []),
                       bbox_lv95=project["bbox_lv95"], selected_sources=selections)
     if cancelled():
         raise InterruptedError("Verarbeitung abgebrochen.")
-    temporary = target.with_suffix(".part")
-    temporary.write_text(json.dumps(collection, ensure_ascii=False, allow_nan=False), encoding="utf-8")
-    temporary.replace(target)
+    from tempfile import NamedTemporaryFile
+    with NamedTemporaryFile(dir=directory, suffix=".part", mode="w", encoding="utf-8", delete=False) as out:
+        temporary = Path(out.name)
+        try:
+            json.dump(collection, out, ensure_ascii=False, allow_nan=False)
+        except BaseException:
+            out.close()
+            temporary.unlink(missing_ok=True)
+            raise
+    try:
+        temporary.replace(target)
+    finally:
+        temporary.unlink(missing_ok=True)
     return {"path": str(target), "sources": collection["sources"], "warnings": collection["warnings"],
             "feature_count": len(collection.get("features", [])), "reused": False}

@@ -27,7 +27,7 @@ class ProjectSettings(BaseModel):
         default_factory=lambda: ["dem", "orthophoto", "buildings", "vegetation", "forest_mix", "habitat"]
     )
     export_formats: list[Literal["bedrock", "java"]] = Field(default_factory=lambda: ["bedrock", "java"], min_length=1)
-    semantic_sources: list[str] = Field(default_factory=lambda: ["wetlands", "dry_grasslands", "public_transport"], max_length=20)
+    semantic_sources: list[str] = Field(default_factory=lambda: ["osm_waterways", "wetlands", "dry_grasslands", "public_transport"], max_length=20)
     color_mode: Literal["orthophoto", "semantic"] = "orthophoto"
     material_palette: Literal["balanced", "natural"] = "balanced"
     color_roofs: bool = True

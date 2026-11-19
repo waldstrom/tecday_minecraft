@@ -1,8 +1,7 @@
-"""Small, explicitly bounded imports of official Swiss vector features.
+"""Clip and cache OSM water/structure data and official Swiss thematic layers.
 
-One request per selected source and exact project AOI; never subdivide a region
-or paginate an entire national layer through the identify service. A limit hit
-is reported rather than disguised as a complete dataset.
+The official identify service uses a single limited query per source. OSM uses
+bounded Overpass tiles and deduplicates complete elements before clipping.
 """
 from __future__ import annotations
 
@@ -17,6 +16,10 @@ MAX_FEATURES = 200
 MAX_BYTES = 12_000_000
 MAX_AOI_METRES = 4096
 SEMANTIC_SOURCES = {
+    "osm_waterways": {
+        "title": "OSM-Gewässer und Bauwerke", "layer": "OSM", "provider": "OpenStreetMap contributors",
+        "product_url": "https://www.openstreetmap.org", "license_url": "https://www.openstreetmap.org/copyright",
+    },
     "wetlands": {
         "title": "Flachmoore von nationaler Bedeutung", "layer": "ch.bafu.bundesinventare-flachmoore",
         "provider": "Bundesamt für Umwelt BAFU", "class_name": "wetland", "category": "landcover",
@@ -81,7 +84,7 @@ def fetch_semantic_features(bbox_lv95, selections, *, cancelled=None):
     selected = list(dict.fromkeys(selections))
     if any(source not in SEMANTIC_SOURCES for source in selected):
         raise ValueError("Unbekannte zusätzliche Geodatenquelle.")
-    if max(bounds[2] - bounds[0], bounds[3] - bounds[1]) > MAX_AOI_METRES:
+    if any(s != "osm_waterways" for s in selected) and max(bounds[2] - bounds[0], bounds[3] - bounds[1]) > MAX_AOI_METRES:
         raise ValueError("Zusätzliche Vektorabfragen sind auf 4096 m Kantenlänge begrenzt; keine nationale Rasterabfrage.")
     aoi = box(*bounds)
     features, sources, warnings = [], [], []
@@ -95,6 +98,16 @@ def fetch_semantic_features(bbox_lv95, selections, *, cancelled=None):
             "bbox_lv95": list(bounds), "fetched_at": datetime.now(timezone.utc).isoformat(),
             "query_limit": MAX_FEATURES, "feature_count": 0, "status": "available"}
         try:
+            if identifier == "osm_waterways":
+                from . import osm
+                provenance.update(attribution="© OpenStreetMap contributors, ODbL", endpoint=list(osm.ENDPOINTS))
+                provenance.pop("query_limit")
+                osm_features, details, messages = osm.fetch(bounds, cancelled or (lambda: False))
+                features.extend(osm_features)
+                provenance.update(details)
+                warnings.extend(messages)
+                sources.append(provenance)
+                continue
             records = _fetch_layer(spec["layer"], bounds, cancelled)
             provenance["returned_count"] = len(records)
             if len(records) >= MAX_FEATURES:

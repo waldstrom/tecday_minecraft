@@ -985,10 +985,11 @@ def building_footprint(geometry):
 
 def _add_building(feature, extras, elevation, bounds, resolution, zref, base_y, vertical_scale, warnings, cancelled,
                   color_materials=None, color_valid=None, *, facade_details=False,
-                  interior_details=True, seed=7139, decorations=None, terrain_depth=0, footprint_geom=None):
+                  interior_details=True, seed=7139, decorations=None, terrain_depth=0, footprint_geom=None, mapped_layout=()):
     import numpy as np
     from shapely.geometry import Polygon
     from .architecture import infer_building, decorate_footprint, decorate_vertical_wall
+    from .passages import apply_plan
     geometry = feature["geometry"]
     attrs = feature["properties"]
     name = str(_property(attrs, "OBJEKTART", "type", default="")) + " " + feature["layer"]
@@ -1006,6 +1007,14 @@ def _add_building(feature, extras, elevation, bounds, resolution, zref, base_y, 
         return count
     explicit_height = _number(attrs, "height", "hoehe", "gebaeudehoehe", "HEIGHT_ROOF")
     solid = bool(feature.get("surface_3d") and len(polygons) > 1)
+    def decorate(window, ground_y, roof_y, grammar):
+        use_plan = interior_details and bool(mapped_layout)
+        stats = Counter(decorate_footprint(extras, window, ground_y, roof_y, grammar,
+                        interiors=interior_details, seed=seed, terrain_depth=terrain_depth))
+        if use_plan:
+            stats.update(apply_plan(mapped_layout, window, ground_y, roof_y, extras, bounds, resolution, vertical_scale))
+        return stats
+
     shared_grammar = None
     if solid and facade_details:
         if footprint_geom is None:
@@ -1054,9 +1063,7 @@ def _add_building(feature, extras, elevation, bounds, resolution, zref, base_y, 
                         terrain_y = round(base_y + (terrain_m - zref) / resolution * vertical_scale)
                         roof_y = round(base_y + (float(coords[:, 2].max()) - zref) /
                                        resolution * vertical_scale)
-                        stats = decorate_footprint(extras, footprint_mask, terrain_y, roof_y, grammar,
-                                                   interiors=interior_details, seed=seed,
-                                                   terrain_depth=terrain_depth)
+                        stats = decorate(footprint_mask, terrain_y, roof_y, grammar)
                         if decorations is not None:
                             decorations.update(stats)
         else:
@@ -1093,9 +1100,7 @@ def _add_building(feature, extras, elevation, bounds, resolution, zref, base_y, 
             if facade_details:
                 ground_y = round(base_y + (ground - zref) / resolution * vertical_scale)
                 roof_y = round(base_y + (ground + height - zref) / resolution * vertical_scale)
-                stats = decorate_footprint(extras, mask_result, ground_y, roof_y, grammar,
-                                           interiors=interior_details, seed=seed,
-                                           terrain_depth=terrain_depth)
+                stats = decorate(mask_result, ground_y, roof_y, grammar)
                 if decorations is not None:
                     decorations.update(stats)
     if shared_grammar is not None:
@@ -1109,8 +1114,7 @@ def _add_building(feature, extras, elevation, bounds, resolution, zref, base_y, 
             roof = min((z for z in eaves if z > ground + 2), default=mesh_high)
             ground_y = round(base_y + (ground - zref) * vertical_scale / resolution)
             roof_y = round(base_y + (roof - zref) * vertical_scale / resolution)
-            stats = decorate_footprint(extras, mask_result, ground_y, roof_y, shared_grammar,
-                                       interiors=interior_details, seed=seed, terrain_depth=terrain_depth)
+            stats = decorate(mask_result, ground_y, roof_y, shared_grammar)
             if decorations is not None:
                 decorations.update(stats)
     return count
@@ -1575,6 +1579,35 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
         semantic_data = project.get("semantic_data") or {}
         for message in semantic_data.get("warnings", []):
             _warn(warnings, message)
+        from shapely.geometry import shape
+        from .passages import IndoorPlans, distinct_routes, draw_tunnels
+        cached_features = []
+        if semantic_data.get("path") and Path(semantic_data["path"]).is_file():
+            payload = json.loads(Path(semantic_data["path"]).read_text(encoding="utf-8"))
+            cached_features = [{"geometry": shape(f["geometry"]), "properties": f.get("properties", {}),
+                                "layer": f.get("properties", {}).get("_semantic_layer", "external_semantics")}
+                               for f in payload.get("features", []) if f.get("geometry")]
+        if "osm_waterways" in project.get("semantic_sources", []) and not (
+            semantic_data.get("path") and Path(semantic_data["path"]).is_file() and
+            any(s.get("id") == "osm_waterways" and s.get("status") == "available"
+                for s in semantic_data.get("sources", []))
+        ):
+            _warn(warnings, "OSM-Gewässerdaten fehlen für diesen Ausschnitt. Ohne lokale Gewässerpolygone "
+                  "können Flüsse und Seen als Land erscheinen. Mit „Daten laden & Welt erzeugen“ die Uferlinien abrufen.")
+        layouts = IndoorPlans(cached_features)
+        bridge_routes, tunnel_routes = [], []
+        water_mask = surfaces == WATER
+        hydraulic_works = np.zeros_like(water_mask)
+        # Establish bank-to-bank water before processing any crossings or trees.
+        osm_water = np.zeros_like(water_mask)
+        for feature in cached_features:
+            if feature["properties"].get("_osm_kind") == "surface_water":
+                window = _mask(feature["geometry"], bounds, resolution, (ny, nx))
+                if window:
+                    rs, cs, mask = window
+                    osm_water[rs, cs] |= mask
+        water_mask |= osm_water
+        surfaces[water_mask] = WATER
         categories = ["landcover", "water", "structures", "roads", "railways", "semantics", "trees", "buildings"]
         labels = ("Bodenbedeckung", "Gewässer", "Bauwerke", "Straßen", "Bahn",
                   "Landschaftsobjekte", "Einzelbäume", "Gebäude")
@@ -1589,12 +1622,6 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
                 vector_paths = list(dict.fromkeys(generic + [p for key, values in paths.items()
                     if key in ("landcover", "water", "roads", "railways", "structures", "trees") for p in values]))
                 local_features = _vector_features(vector_paths, category, bounds, warnings, cancelled, vector_paths)
-                cached_features = []
-                if semantic_data.get("path") and Path(semantic_data["path"]).is_file():
-                    payload = json.loads(Path(semantic_data["path"]).read_text(encoding="utf-8"))
-                    cached_features = [{"geometry": shape(f["geometry"]), "properties": f.get("properties", {}),
-                        "layer": f.get("properties", {}).get("_semantic_layer", "external_semantics")}
-                        for f in payload.get("features", []) if f.get("geometry")]
                 features = itertools.chain(local_features, cached_features)
             elif scene is not None:
                 features = scene.get(category, [])
@@ -1633,6 +1660,8 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
                             ix, iz = int((point.x - bounds[0]) / resolution), int((bounds[3] - point.y) / resolution)
                             if 0 <= ix < nx and 0 <= iz < ny:
                                 if rule.tree_kind:
+                                    if water_mask[iz, ix]:
+                                        continue
                                     h = tree_height(ix, iz)
                                     if h is None or h >= 2:
                                         _tree(extras, ix, iz, heights[iz, ix], resolution, vertical_scale,
@@ -1644,17 +1673,10 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
                     if "Line" in geometry.geom_type:
                         geometry = geometry.buffer(max(rule.buffer_m, resolution * .55), cap_style=2)
                     if rule.class_name in ("road_bridge", "rail_bridge"):
-                        made = _add_bridge(feature, rule, extras, heights, surfaces, bounds,
-                                           resolution, zref, base_y, vertical_scale, cancelled, water_piers)
-                        if made:
-                            counts["bridge_spans"] += 1
-                            counts["bridge_deck_samples"] += made
-                        footprint = _mask(geometry.intersection(aoi), bounds, resolution, (ny, nx))
-                        if footprint:
-                            rs, cs, mask = footprint
-                            tree_exclusion[rs, cs][mask] = True
-                            protected[rs, cs][mask] = True
-                            forest_mask[rs, cs][mask] = False
+                        bridge_routes.append((feature, rule))
+                        continue
+                    if rule.class_name in ("road_tunnel", "rail_tunnel", "culvert"):
+                        tunnel_routes.append((feature, rule))
                         continue
                     if rule.preserve_z and feature["geometry"].has_z:
                         _semantic_elevated(feature["geometry"], rule, extras, bounds, resolution, zref,
@@ -1667,6 +1689,10 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
                     result = _mask(geometry.intersection(aoi), bounds, resolution, (ny, nx))
                     if result:
                         rs, cs, mask = result
+                        if block == WATER:
+                            water_mask[rs, cs] |= mask
+                        if rule.class_name in ("weir", "dam_wall", "embankment_dam", "lock"):
+                            hydraulic_works[rs, cs] |= mask
                         selected = mask & (rule.priority >= semantic_priority[rs, cs])
                         if rule.class_name in ("wall", "dry_stone_wall") and rule.height_m:
                             _extrude_symbolic_wall(extras, heights, rs, cs, selected, rule,
@@ -1689,6 +1715,8 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
                 counts["building_roofs" if is_roof else category] += 1
                 if category == "buildings":
                     footprint_geom = building_footprint(geometry)
+                    footprint = _mask(footprint_geom, bounds, resolution, (ny, nx))
+                    over_water = bool(footprint and np.mean(water_mask[footprint[0], footprint[1]][footprint[2]]) > .5)
                     decoration_counts = Counter()
                     counts["building_triangles"] += _add_building(feature, extras, elevation, bounds, resolution,
                                                                   zref, base_y, vertical_scale, warnings, cancelled,
@@ -1696,12 +1724,11 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
                                                                   photo.valid if color_roofs else None,
                                                                   facade_details=project.get("facade_details", True)
                                                                   and detail_mode != "classic",
-                                                                  interior_details=detail_mode == "adventure",
+                                                                  interior_details=detail_mode == "adventure" and not over_water,
                                                                   seed=world_seed, decorations=decoration_counts,
-                                                                  terrain_depth=depth, footprint_geom=footprint_geom)
+                                                                  terrain_depth=depth, footprint_geom=footprint_geom,
+                                                                  mapped_layout=layouts.for_building(footprint_geom) if layouts.features and not is_roof else ())
                     counts.update(decoration_counts)
-                    footprint = _mask(footprint_geom,
-                                      bounds, resolution, (ny, nx))
                     if footprint:
                         rs, cs, mask = footprint
                         tree_exclusion[rs, cs][mask] = True
@@ -1716,7 +1743,7 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
                     points = list(geometry.geoms) if geometry.geom_type == "MultiPoint" else [geometry.representative_point()]
                     for point in points:
                         ix, iz = int((point.x - bounds[0]) / resolution), int((bounds[3] - point.y) / resolution)
-                        if 0 <= ix < nx and 0 <= iz < ny:
+                        if 0 <= ix < nx and 0 <= iz < ny and not water_mask[iz, ix]:
                             _tree(extras, ix, iz, heights[iz, ix], resolution, vertical_scale, spruce=True,
                                   height_m=tree_height(ix, iz), seed=world_seed, classic=detail_mode == "classic")
                     continue
@@ -1757,6 +1784,8 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
                 if result:
                     rs, cs, mask = result
                     priority = {"water": 80, "roads": 90, "railways": 95, "structures": 100}.get(category, 40)
+                    if block == WATER:
+                        water_mask[rs, cs] |= mask
                     mask &= priority >= semantic_priority[rs, cs]
                     surfaces[rs, cs][mask] = block
                     semantic_priority[rs, cs][mask] = priority
@@ -1765,6 +1794,27 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
                     tree_exclusion[rs, cs][mask] = protected[rs, cs][mask]
                     if category == "landcover" and ("wald" in name or "forest" in name):
                         forest_mask[rs, cs][mask] = True
+        water_mask &= ~hydraulic_works
+        surfaces[water_mask] = WATER
+        protected[water_mask] = True
+        photo_families[water_mask] = 0
+        forest_mask[water_mask] = False
+        tree_exclusion[water_mask] = True
+        for feature, rule in distinct_routes(bridge_routes, resolution):
+            geometry = feature["geometry"].buffer(max(rule.buffer_m, resolution * .55))
+            win = _mask(geometry.intersection(aoi), bounds, resolution, (ny, nx))
+            if not win:
+                continue
+            rs, cs, mask = win
+            if feature["properties"].get("_semantic_source") == "osm_waterways" and not (water_mask[rs,cs] & mask).any():
+                continue
+            made = _add_bridge(feature, rule, extras, heights, surfaces, bounds, resolution, zref,
+                               base_y, vertical_scale, cancelled, water_piers)
+            if made:
+                counts["bridge_spans"] += 1
+                counts["bridge_deck_samples"] += made
+                tree_exclusion[rs, cs][mask] = True
+                forest_mask[rs, cs][mask] = False
         from .worldgen import hash2
         # Jitter inside low-discrepancy cells avoids the artificial tree grid;
         # spacing adapts to the output footprint to bound sparse RAM use.
@@ -1842,6 +1892,8 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
                 top = int(heights[iz, ix])
                 for y in range(max(MIN_Y + 1, top - water_depth), top):
                     extras.set(extras.x0 + ix, y, extras.z0 + iz, STONE_BRICKS)
+        counts.update(draw_tunnels(tunnel_routes, extras, heights, surfaces, water_depths, bounds,
+                                   resolution, zref, base_y, vertical_scale, cancelled))
         floors = terrain_floors(heights, depth, water_depths)
         # Support explicit cellars and foundations locally, including scanned 3D faces.
         for (cx, cz), chunk in extras.chunks.items():
@@ -1913,10 +1965,11 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
                 "unmapped_terrain": "Procedural scree, rock and snow by measured slope, aspect and elevation",
                 "facade_details": bool(project.get("facade_details", True)),
                 "water_columns": int((surfaces == WATER).sum()),
+                "osm_water_columns": int(osm_water.sum()),
                 "max_underwater_depth_blocks": int(water_depths.max()) if water_depths is not None else 3,
                 "bathymetry_used": actual_bathymetry, "cave_entrance": cave_entrance,
                 "method": "deterministic chunk-local stratigraphy, mineable ore pockets, caves, aquatic habitats, plants and structures",
-                "disclaimer": "Unbeobachtete Unterwasserböden, Rohstoffadern, Höhlen, Fenster und Innenräume sind synthetisch.",
+                "disclaimer": "Fehlende Tiefen, Tunnelhöhen und Innenräume werden abgeleitet; Rohstoffadern, Höhlen und Fenster sind prozedural.",
             },
             "rtx": {
                 "experimental": bool(rtx_export), "rendering": "Bedrock Windows Ray Tracing, RTX GPU required",

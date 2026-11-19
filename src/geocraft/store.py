@@ -40,6 +40,12 @@ class Store:
             project.setdefault("orthophoto_year", None)
             project.setdefault("export_formats", ["bedrock", "java"])
             project.setdefault("semantic_sources", [])
+            if not project.get("osm_option_initialized"):
+                selections = project["semantic_sources"]
+                if selections and "osm_waterways" not in selections:
+                    selections.append("osm_waterways")
+                    project["semantic_data"] = {}
+                project["osm_option_initialized"] = True
             paths = project.setdefault("paths", {})
             for category in PATH_CATEGORIES:
                 paths.setdefault(category, [])
@@ -100,7 +106,7 @@ class Store:
 
     def create_project(self, settings: dict) -> dict:
         from .models import PATH_CATEGORIES
-        value = dict(settings, id=uuid4().hex, created_at=now(), updated_at=now(),
+        value = dict(settings, osm_option_initialized=True, id=uuid4().hex, created_at=now(), updated_at=now(),
                      paths={k: [] for k in PATH_CATEGORIES}, plan=None, result=None)
         self.project_dir(value["id"]).mkdir(parents=True)
         return self.put("projects", value)
