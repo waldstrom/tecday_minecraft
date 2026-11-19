@@ -94,13 +94,25 @@ _ALIASES = {
     "rail": ("rail", {"rail_direction": (3, 0)}),
     "oak_log": ("oak_log", {"pillar_axis": (8, "y")}),
     "spruce_log": ("spruce_log", {"pillar_axis": (8, "y")}),
+    "birch_log": ("birch_log", {"pillar_axis": (8, "y")}),
+    "jungle_log": ("jungle_log", {"pillar_axis": (8, "y")}),
     "oak_leaves": ("leaves", {"old_leaf_type": (8, "oak"), "persistent_bit": (1, 1), "update_bit": (1, 0)}),
     "spruce_leaves": ("leaves", {"old_leaf_type": (8, "spruce"), "persistent_bit": (1, 1), "update_bit": (1, 0)}),
+    "birch_leaves": ("leaves", {"old_leaf_type": (8, "birch"), "persistent_bit": (1, 1), "update_bit": (1, 0)}),
+    "jungle_leaves": ("leaves", {"old_leaf_type": (8, "jungle"), "persistent_bit": (1, 1), "update_bit": (1, 0)}),
+    "fern": ("tallgrass", {"tall_grass_type": (8, "fern")}),
+    "short_grass": ("tallgrass", {"tall_grass_type": (8, "default")}),
+    "seagrass": ("seagrass", {"sea_grass_type": (8, "default")}),
+    "kelp": ("kelp", {"kelp_age": (3, 20)}),
 }
 _SIMPLE_BLOCKS = {
     "air", "stone", "cobblestone", "white_stained_glass", "ice", "granite", "polished_andesite",
     "mud", "packed_mud", "moss_block", "mossy_cobblestone", "andesite", "diorite", "calcite", "tuff",
     "polished_deepslate", "blackstone", "smooth_basalt", "dripstone_block", "clay", "gravel", "podzol",
+    "azalea", "flowering_azalea", "brown_mushroom", "red_mushroom",
+    "sea_lantern", "glowstone", "amethyst_block", "bookshelf",
+    "coal_ore", "iron_ore", "copper_ore", "gold_ore", "diamond_ore",
+    "redstone_ore", "lapis_ore", "deepslate_iron_ore", "deepslate_diamond_ore",
     "oak_planks", "spruce_planks", "birch_planks", "jungle_planks", "acacia_planks", "dark_oak_planks",
     "mangrove_planks", "cherry_planks",
 }
@@ -275,30 +287,10 @@ def subchunk_bytes(blocks, section_y: int) -> bytes:
             struct.pack("<i", len(palette)) + b"".join(_block_nbt(int(p)) for p in palette))
 
 
-def _chunk_blocks(cx, cz, heights, surfaces, extras, floor, section_floor, section_ceiling):
-    import numpy as np
-    blocks = np.zeros((section_ceiling - section_floor, 16, 16), dtype=np.uint8)
-    ny, nx = heights.shape
-    for lz in range(16):
-        iz = cz * 16 + lz - extras.z0
-        if not 0 <= iz < ny:
-            continue
-        for lx in range(16):
-            ix = cx * 16 + lx - extras.x0
-            if not 0 <= ix < nx:
-                continue
-            a, b = floor - section_floor, int(heights[iz, ix]) - section_floor
-            blocks[a:b + 1, lz, lx] = STONE
-            blocks[max(a, b - 3):b, lz, lx] = DIRT
-            blocks[a, lz, lx] = BEDROCK
-            blocks[b, lz, lx] = int(surfaces[iz, ix])
-            if surfaces[iz, ix] == WATER:
-                blocks[max(a + 1, b - 2):b + 1, lz, lx] = WATER
-    for key, block in extras.chunks.get((cx, cz), {}).items():
-        y, lz, lx = (key >> 8) + MIN_Y, (key >> 4) & 15, key & 15
-        if section_floor <= y < section_ceiling:
-            blocks[y - section_floor, lz, lx] = block
-    return blocks
+def _chunk_blocks(cx, cz, heights, surfaces, extras, floor, section_floor, section_ceiling, detail=None):
+    from .worldgen import fill_chunk
+    return fill_chunk(cx, cz, heights, surfaces, extras, floor,
+                      section_floor, section_ceiling, detail)
 
 
 def _spawn(heights, surfaces, extras):
@@ -311,7 +303,9 @@ def _spawn(heights, surfaces, extras):
                 ix, iz = cx * 16 + (key & 15) - extras.x0, cz * 16 + ((key >> 4) & 15) - extras.z0
                 if 0 <= ix < nx and 0 <= iz < ny:
                     tops[iz, ix] = max(int(tops[iz, ix]), (key >> 8) + MIN_Y)
-    safe = np.argwhere((surfaces != WATER) & (tops <= MAX_Y - 3))
+    safe = np.argwhere((surfaces != WATER) & (tops == heights) & (tops <= MAX_Y - 3))
+    if not len(safe):
+        safe = np.argwhere((surfaces != WATER) & (tops <= MAX_Y - 3))
     if not len(safe):
         safe = np.argwhere(tops <= MAX_Y - 3)
     if not len(safe):
@@ -321,7 +315,10 @@ def _spawn(heights, surfaces, extras):
     return extras.x0 + ix, int(tops[iz, ix]) + 2, extras.z0 + iz
 
 
-def write_bedrock_level(directory: Path, name: str, spawn):
+def write_bedrock_level(directory: Path, name: str, spawn, game_mode="creative"):
+    if game_mode not in ("creative", "survival"):
+        raise ValueError("Unbekannter Minecraft-Spielmodus.")
+    survival = game_mode == "survival"
     flat = {"biome_id": 1, "block_layers": [{"block_name": "minecraft:air", "count": 1}],
             "encoding_version": 6, "structure_options": None, "world_version": "version.post_1_18"}
     level = {
@@ -331,16 +328,20 @@ def write_bedrock_level(directory: Path, name: str, spawn):
         "baseGameVersion": (8, BEDROCK_TARGET), "InventoryVersion": (8, BEDROCK_TARGET),
         "LastPlayed": (4, int(time.time())), "RandomSeed": (4, 0),
         "Generator": (3, 2), "FlatWorldLayers": (8, json.dumps(flat, separators=(",", ":"))),
-        "GameType": (3, 1), "ForceGameType": (1, 1), "Difficulty": (3, 0),
+        "GameType": (3, 0 if survival else 1), "ForceGameType": (1, 1),
+        "Difficulty": (3, 1 if survival else 0),
         "SpawnX": (3, int(spawn[0])), "SpawnY": (3, int(spawn[1])), "SpawnZ": (3, int(spawn[2])),
         "Time": (4, 6000), "currentTick": (4, 0), "WorldStartCount": (4, 1),
-        "commandsEnabled": (1, 1), "hasBeenLoadedInCreative": (1, 1),
+        "commandsEnabled": (1, 0 if survival else 1),
+        "hasBeenLoadedInCreative": (1, 0 if survival else 1),
         "immutableWorld": (1, 0), "isFromLockedTemplate": (1, 0), "isWorldTemplateOptionLocked": (1, 0),
         "educationFeaturesEnabled": (1, 0), "eduOffer": (3, 0),
-        "dodaylightcycle": (1, 0), "doweathercycle": (1, 0), "domobspawning": (1, 0),
-        "dofiretick": (1, 0), "randomtickspeed": (3, 0), "keepinventory": (1, 1),
+        "dodaylightcycle": (1, int(survival)), "doweathercycle": (1, int(survival)),
+        "domobspawning": (1, int(survival)),
+        "dofiretick": (1, 0), "randomtickspeed": (3, 3 if survival else 0),
+        "keepinventory": (1, 0 if survival else 1),
         "spawnradius": (3, 0), "rainLevel": (5, 0.), "lightningLevel": (5, 0.),
-        "spawnMobs": (1, 0), "MultiplayerGame": (1, 1), "MultiplayerGameIntent": (1, 1),
+        "spawnMobs": (1, int(survival)), "MultiplayerGame": (1, 1), "MultiplayerGameIntent": (1, 1),
         "isSingleUseWorld": (1, 0), "isCreatedInEditor": (1, 0),
         "NetherScale": (3, 8), "prid": (8, ""), "worldPolicies": (10, {}),
     }
@@ -350,7 +351,8 @@ def write_bedrock_level(directory: Path, name: str, spawn):
 
 
 def write_bedrock_world(world_dir: Path, name: str, heights, surfaces, extras: VoxelExtras,
-                        terrain_depth: int = 10, spawn=None, progress=None, cancelled=None) -> dict:
+                        terrain_depth: int = 10, spawn=None, progress=None, cancelled=None,
+                        detail=None, game_mode="creative") -> dict:
     """Write a true Bedrock world from the same blocks used by the Java writer."""
     import numpy as np
     world_dir = Path(world_dir)
@@ -372,7 +374,8 @@ def write_bedrock_world(world_dir: Path, name: str, heights, surfaces, extras: V
             raise ValueError(f"Ungültige Block-ID {block}.")
         _block_nbt(block)
     ny, nx = heights.shape
-    floor = max(MIN_Y, int(heights.min()) - int(terrain_depth))
+    from .worldgen import world_floor
+    floor = world_floor(heights, surfaces, terrain_depth, detail)
     section_floor = (floor // 16) * 16
     highest = max(int(heights.max()), max(((key >> 8) + MIN_Y
                   for chunk in extras.chunks.values() for key in chunk), default=floor))
@@ -385,7 +388,7 @@ def write_bedrock_world(world_dir: Path, name: str, heights, surfaces, extras: V
         for cz in cz_values:
             for cx in cx_values:
                 _check(cancelled)
-                blocks = _chunk_blocks(cx, cz, heights, surfaces, extras, floor, section_floor, section_ceiling)
+                blocks = _chunk_blocks(cx, cz, heights, surfaces, extras, floor, section_floor, section_ceiling, detail)
                 key = struct.pack("<ii", cx, cz)  # Overworld dimension is omitted.
                 occupied = blocks != AIR
                 levels = np.arange(section_floor, section_ceiling, dtype=np.int16)[:, None, None]
@@ -421,12 +424,13 @@ def write_bedrock_world(world_dir: Path, name: str, heights, surfaces, extras: V
         chosen_spawn = tuple(spawn) if spawn is not None else _spawn(heights, surfaces, extras)
         if len(chosen_spawn) != 3 or not MIN_Y <= int(chosen_spawn[1]) <= MAX_Y:
             raise ValueError("Ungültiger Bedrock-Startpunkt.")
-        write_bedrock_level(world_dir, name, chosen_spawn)
+        write_bedrock_level(world_dir, name, chosen_spawn, game_mode=game_mode)
         return {"edition": "Bedrock", "target_version": BEDROCK_TARGET,
                 "storage_version": STORAGE_VERSION, "chunk_version": CHUNK_VERSION,
                 "subchunk_version": SUBCHUNK_VERSION, "block_state_version": BLOCK_STATE_VERSION,
                 "chunks": count, "subchunks": subchunks, "records": db.sequence,
                 "spawn": list(chosen_spawn), "floor_y": floor, "ceiling_y": section_ceiling - 1,
+                "game_mode": game_mode,
                 "database": "LevelDB manifest and CRC32C-checked uncompressed write-ahead log",
                 "education_import": "Intended for compatible Education versions; game import not verified here",
                 "runtime_dependencies": [], "outside_aoi": "void flat generator",

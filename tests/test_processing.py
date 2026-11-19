@@ -40,6 +40,25 @@ def test_demo_creates_real_world_zip_and_explicit_provenance(tmp_path):
     assert not list((tmp_path/"output").glob(".building-*"))
 
 
+def test_demo_experimental_rtx_survival_is_additive(tmp_path):
+    project = config(demo=True, terrain_depth=40, game_mode="survival",
+                     rtx_export=True, world_seed=4412, detail_mode="adventure")
+    result = process_project(project, tmp_path / "data", tmp_path / "output")
+    assert Path(result["world_zip"]).is_file()
+    assert Path(result["world_mcworld"]).is_file()
+    assert Path(result["world_rtx_mcworld"]).is_file()
+    assert Path(result["rtx_mcpack"]).is_file()
+    with zipfile.ZipFile(result["world_mcworld"]) as normal:
+        assert "world_resource_packs.json" not in normal.namelist()
+        assert normal.testzip() is None
+    with zipfile.ZipFile(result["world_rtx_mcworld"]) as rtx:
+        assert "world_resource_packs.json" in rtx.namelist()
+        assert any(name.endswith(".texture_set.json") for name in rtx.namelist())
+        assert rtx.testzip() is None
+    assert result["metadata"]["game_mode"] == "survival"
+    assert result["metadata"]["rtx"]["experimental"]
+
+
 def test_real_geotiff_and_numeric_tlm_gpkg(tmp_path):
     import geopandas as gpd
     raster = tmp_path/"terrain.tif"

@@ -430,3 +430,35 @@ input#comparison-slider { width: 100%; accent-color: #80a260; background: none; 
 .result-data-stat > strong { color: #46623b; font-size: 12px; font-weight: 600; }
 .result-data-stat > small { color: #7d906e; font-size: 8px; line-height: 1.7; }
 @media(max-width:430px) { .comparison-view { padding: 12px 12px 5px; }.comparison-label { font-size: 7px; top: 8px; }.comparison-label.source { left: 8px; }.comparison-label.materials { right: 8px; } }
+
+/* Procedural Adventure Lab: source-driven landscapes with visible fantasy layers. */
+.generator-studio {
+  display: grid; gap: 16px; margin: 22px 0; padding: 22px;
+  border: 1px solid #adc49a; border-radius: 15px;
+  background: radial-gradient(ellipse at 95% 2%, #cce7aa 0%, transparent 45%),
+              linear-gradient(145deg, #f4f7e7, #e8f1dd 65%, #dcead4);
+  box-shadow: inset 0 1px #fff9;
+}
+.generator-heading { display: grid; gap: 6px; }
+.generator-eyebrow { color: #597a3d; font-size: 9px; font-weight: 800; letter-spacing: .18em; }
+.generator-heading h3 { color: #264d39; font-size: clamp(19px, 2vw, 26px); line-height: 1.2; margin: 0; letter-spacing: -.035em; }
+.generator-heading p { color: #688366; font-size: 11px; line-height: 1.7; margin: 0; max-width: 60ch; }
+.generator-feature-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; }
+.generator-feature-grid > div { min-height: 105px; display: flex; flex-direction: column; gap: 4px; padding: 10px 8px; border-radius: 9px; background: #ffffffbb; border: 1px solid #cadac1; }
+.generator-feature-grid span { font-size: 24px; line-height: 1.3; }
+.generator-feature-grid strong { font-size: 10px; color: #284f3c; }
+.generator-feature-grid small { font-size: 8px; line-height: 1.45; color: #6f8069; }
+.generator-studio .field-grid { margin: 0; }
+.generator-studio .field-grid label { color: #3d6444; }
+.generator-game-hint { align-self: center; margin: 0; font-size: 12px; line-height: 1.5; }
+.generator-check { min-height: 65px; align-items: center; padding: 9px 12px; border-radius: 8px; background: #f8fcf3a6; border: 1px solid #c9dcba; }
+.generator-check span { font-size: 11px; line-height: 1.5; }
+.rtx-experiment { display: flex; gap: 12px; padding: 16px; align-items: flex-start; border: 1px solid #78aa9d; border-radius: 11px; background: linear-gradient(120deg, #1e514d, #2e625e); color: #eafbf6; cursor: pointer; }
+.rtx-experiment input { flex: none; margin-top: 3px; accent-color: #bdffc4; }
+.rtx-experiment span { display: grid; gap: 5px; }
+.rtx-experiment strong { font-size: 12px; font-weight: 700; }
+.rtx-experiment em { display: inline-block; vertical-align: middle; font-size: 7px; font-style: normal; letter-spacing: .08em; color: #b8f3d7; border: 1px solid #8ac5af; padding: 2px 5px; border-radius: 3px; margin-left: 4px; }
+.rtx-experiment small { font-size: 9px; color: #cae7d6; line-height: 1.65; }
+.world-budget { margin: 0; padding: 11px 13px; color: #365e44; background: #deebd4; border: 1px solid #c2d7b1; border-radius: 8px; font-size: 10px; line-height: 1.65; }
+@media (max-width: 1100px) { .generator-feature-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .generator-studio { padding: 15px; gap: 14px; }.generator-feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }.generator-feature-grid > div { min-height: 88px; }.generator-heading h3 { font-size: 22px; } }

@@ -59,8 +59,10 @@ def test_lfi_chm_controls_canopy_height_and_preserves_measured_clearings(tmp_pat
         tmp_path / "data", tmp_path / "out")
     assert result["metadata"]["vegetation"]["coverage_fraction"] == 1
     assert result["metadata"]["vegetation"]["tree_columns"] == 512
-    assert result["features"]["forest_trees"] == 10
-    assert result["features"]["trees_with_forest_mix"] == 10
+    # Seeded jitter intentionally replaces the old 7-m lattice, while
+    # canopy-free columns must still remain entirely tree-free.
+    assert 6 <= result["features"]["forest_trees"] <= 15
+    assert result["features"]["trees_with_forest_mix"] == result["features"]["forest_trees"]
     assert result["metadata"]["forest_mix"]["smoothing_metres"] >= 40
     names = exported_names(result)
     assert "minecraft:oak_log" in names

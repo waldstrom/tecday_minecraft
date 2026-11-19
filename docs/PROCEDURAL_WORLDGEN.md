@@ -1,0 +1,135 @@
+# Procedural Worldgen 1.2 – von Schweizer Geodaten zur spielbaren Welt
+
+Stand: 19. November 2026. Ziel ist eine reizvolle, wiedererkennbare und
+reproduzierbare Schweizer Minecraft-Welt. Ihre Geografie soll aus realen
+Daten stammen; Fiktion muss als solche erkennbar bleiben.
+
+## Stand der Technik und Designentscheidungen
+
+| Ansatz | Quelle / Stärke | Umsetzung in GeoCraft 1.2 |
+| --- | --- | --- |
+| Seed, Rauschfunktionen, getrennte Terrain- und Feature-Pässe | [Cybrancee: How Minecraft Terrain Generation Works](https://cybrancee.com/blog/how-minecraft-terrain-generation-works/) | Seed und räumlich kontinuierliche Felder, Oberflächen aus GIS, zusätzliche Objekte aus eigenen deterministischen Generatoren |
+| 3D-Höhlentypen, Aquifere, geologische Verteilung | [Minecraft: Caves & Cliffs Part II](https://www.minecraft.net/en-us/article/minecraft-snapshot-21w37a) | 3D-Höhlenfeld, geologische Schichten, Erz-Cluster und ein bewusst gesetzter begehbarer Grotteneingang; keine vollständigen Aquifere |
+| Über 85 abwechslungsreiche Biome und Landschaftsstrukturen | [Terralith, Projektseite](https://www.stardustlabs.net/terralith) | Inspiration für dichte, unterschiedliche Landschaften; keine Terralith-Biome oder Datapacks in dieser Ausgabe |
+| Größere Ozeane, Flüsse, Gipfel und Klüfte | [Tectonic, Projektseite](https://modrinth.com/datapack/tectonic) | Tiefengestaffelte Gewässer und CHM-Wälder, jedoch Vorrang für gemessene Schweizer Topografie statt freier Reliefverformung |
+| Gezieltes Bemalen und Schichten von Gelände und Vegetation | [WorldPainter](https://www.worldpainter.net/) | GIS-Raster und semantische Vektorobjekte steuern Geologie, Bäume und begehbare Brücken automatisiert |
+| Physikalische Materialien und Raytracing in Bedrock | [Microsoft: Physically Based Rendering](https://learn.microsoft.com/en-us/minecraft/creator/documents/physicallybasedrendering) | Experimentelles eigenes PBR-Paket mit Farbkarten, Normalen, MER und Weltbindung; Hardware und reale Spielkompatibilität zusätzlich prüfen |
+
+Der entscheidende Unterschied zu frei erfundenen Minecraft-Biomen ist die
+**hybride Generierung**: Höhenmodell, Gewässer, Siedlungsgrenzen,
+Gebäudeoberflächen und Waldhöhen bleiben geodatengetrieben. Die Engine
+fügt nur dort glaubwürdige Einzelheiten hinzu, wo der Datensatz keine
+Spielobjekte oder keine Untergrundinformationen enthält.
+
+## Generatoren im Adventure Lab
+
+### Unterwasser
+
+- Die Gewässergeometrie wird aus TLM-/Landbedeckungsdaten ermittelt.
+- Sofern echte Seebodenkoten aus swissBATHY3D vorhanden sind, leiten sie
+  die Wassertiefe im Zielmaßstab ab.
+- Sonst erzeugt eine Distanztransformation von der Uferlinie eine
+  allmählich zunehmende Ersatz-Bathymetrie. Maximal 32 Blöcke.
+- Der Boden variiert aus Sand, Kies, Lehm und Moos; vereinzelt stehen
+  Seegras, Kelp und Meereslaternen. Das sind **prozedurale Habitate**,
+  keine kartierten Artenvorkommen.
+
+### Unterwelt und Survival
+
+- Unter Erde und Oberboden liegen räumlich wechselnde Gesteinsschichten
+  aus Stein, Tiefenschiefer, Tuff, Calcit und Kies.
+- In der Abenteuerstufe schneiden kontinuierliche 3D-Sinusfelder
+  Kavernen in die Schichten. Eine separat erzeugte absteigende Rampe
+  kann eine künstliche beleuchtete Grotte an die Oberfläche anbinden.
+- Kohle, Eisen, Kupfer, Gold, Redstone, Lapislazuli und selten Diamanten
+  erscheinen als hash-seed-basierte abbaubare Erzgruppen im Gestein.
+- Der Survival-Spielmodus setzt Schwierigkeit Leicht, Tag-Nacht-Wechsel,
+  Wetter, Mobs und normale Zufallsticks. Kreativ ist aus Rücksicht auf
+  Schulklassen der Default.
+- Es werden keine Dungeon-Truhen, Spawner, Quests, automatische
+  Farmen oder garantierte Survival-Ressourcen-Verteilungen behauptet.
+  Die Welt endet an der Ausschnittkante im leeren Flachgenerator.
+
+### Wald und Vegetation
+
+- LFI-/CHM-Höhen steuern die Höhe des einzelnen Baums; der
+  Waldmischungsgrad die geglättete Laub-/Nadel-Verteilung.
+- Ein ortsfester Seed streut Stämme innerhalb größenadaptiver Zellen,
+  variiert Kronenumriss, Äste, Baumart und Dichte. Dadurch entfällt das
+  gleichmäßige Raster mit identischen Baumkronen.
+- Farne, kurze Gräser, Azaleen und Pilze füllen den Unterwuchs.
+- Die Engine hält Gebäude, Wasser, Gleise und andere geschützte
+  Flächen frei. Ein CHM-Wert ist eine Höhe, nicht der Nachweis einer
+  individuellen Baumart oder exakten Stammposition.
+
+### Gebäude und Fassaden
+
+Die Regelgrammatik kombiniert Grundrissfläche, geschätzte Höhe und
+semantischen Gebäudenamen. Kleine und niedrige Bauten werden als
+Chalets/Hütten interpretiert, mittlere als Wohnhäuser, größere
+flache Bauten als Werkhallen, hohe als Hochhäuser und passend
+klassifizierte als Sakralbauten.
+
+Aus diesen Typen folgen Material, Fensterraster, Geschosshöhe und
+Gesimse. Türen durchbrechen die Außenwand; Geschossböden, Durchgänge,
+Möbel, Lampen, Treppen und bei geeigneter Größe/Untergrundtiefe
+begehbare Keller werden generiert. Für echte 3D-Wandflächen werden
+Fenster gegen die ursprünglichen Fassadenpolygone geprüft, um keine
+Gläser durch Giebel und Dachschrägen zu setzen. Überdimensionierte
+Innenräume sind aus Speichergründen begrenzt.
+
+Klassifikationen und Fensterstellungen sind **Vermutungen**, keine
+erhobene Hausfunktion oder ein amtlicher Grundriss des Innern.
+
+### Brücken
+
+Mit den TLM-Brückenregeln entsteht über Wasser und Terrain eine
+begehbare, möglichst an die Anfahrten angeschlossene Fahrbahn oder
+ein Gleisdeck; Geländer und Stützen gehören dazu. Verfügbare
+3D-Höhen werden vorgezogen, andernfalls wird die Brückenhöhe aus
+dem umgebenden Gelände und ausreichender Durchfahrt geschätzt.
+Ein fehlender 3D-Verlauf kann nicht millimetergenau rekonstruiert werden.
+
+## Editionen, RTX und Leistung
+
+Beide Exporte verwenden denselben Chunk-Layer. Java schreibt Anvil-
+Regionen für Java 1.20.4, Bedrock echte persistente Bedrock-LevelDB-
+Chunks für Zielversion 1.20.50. Ein realer Import in Minecraft oder
+Minecraft Education wurde nicht durchgeführt; dieser Schritt gehört
+zum Kompatibilitätstest auf dem Zielgerät.
+
+RTX ist eine **zusätzliche, experimentelle Bedrock-Ausgabe**. Die
+separat erzeugte .mcworld enthält das eigene GeoCraft-PBR-Resource-Pack,
+Manifest- und Weltzuordnung. Eine .mcpack ist für den manuellen Import
+beigelegt. Das Paket enthält derzeit 13 selbst erzeugte Vanilla-
+Materialgruppen in 16-Pixel-Texturen; es ist weder eine vollständige
+High-Resolution-Bibliothek noch ein Ersatz für RTX-fähige Hardware.
+Ray Tracing ist im Spiel manuell einzuschalten und wird nicht im
+Weltfile hardwareseitig aktiviert. Java/Education behalten die
+normalen Exporte. Die normale Bedrock-.mcworld wird **vor** der
+PBR-Erweiterung verpackt und dadurch nicht verändert.
+
+Eine 4096 × 4096-Karte hat **16 777 216 Säulen** und bis zu
+**65 536 Chunks**. Diese Dimension wird validiert und kann auf
+High-End-Rechnern verarbeitet werden, wurde hier aber nicht als
+vollständiger 4096er End-to-End-Lauf vermessen. Große Karten
+brauchen reichlich RAM, CPU-Zeit und temporären Plattenplatz.
+Wichtig: Je feiner die Auflösung, desto mehr Rasterdaten und
+dreidimensionale Details sind zu verarbeiten. Der Writer hält
+Untergrundvolumen nur chunkweise im Speicher; 2D-Höhen,
+Waldmasken und die sparse Gebäudestruktur bleiben resident.
+Waldplatzierung und Innenräume haben Schutzgrenzen.
+
+## Prüfung und offene Arbeiten
+
+- Tests vergleichen Java- und Bedrock-Chunkgeneratoren, sicher
+  serialisierbare Blockzustände anhand der Mojang-Metadaten,
+  Seed-Reproduzierbarkeit und die Bedrock/RTX-ZIP-Inhalte.
+- Bestehende Offline-Demo, Geodatenszenarien, API und die
+  JavaScript-Geometrieprüfung laufen weiter.
+- Offene Arbeiten: echtes Spiel-/RTX-Rendering testen,
+  größere Welten auf Hardware benchmarken, zusätzliche
+  Biome, Tiere, Unterwasser- und Höhlenstrukturen sowie
+  Inventare, Quests und fortgeschrittene Gebäudetreppen.
+- Die echte Bathymetrieabdeckung, prozeduralen Annahmen und
+  Quelllizenzen werden weiterhin in den Exportmetadaten dokumentiert.
