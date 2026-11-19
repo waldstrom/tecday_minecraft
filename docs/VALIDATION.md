@@ -2,6 +2,32 @@
 
 **GeoCraft Studio 1.1.0 · 19. November 2026**
 
+## PR #3: größere LFI- und Lebensraumraster (19. November 2026)
+
+Der Folgepatch erweitert die Hintergrund-Downloads des Adventure-Lab-Branches
+auf große Ausschnitte. Der bisherige Teststand des 1.1.0-Abschnitts unten bleibt
+als historischer Nachweis bestehen.
+
+- **LFI-Vegetationshöhen und Waldmischungsgrad:** Bisherige 1024er-Gesamtgrenze
+  ersetzt durch höchstens 1024 × 1024 Zellen pro HTTP-Range-Kachel. Getestet:
+  pixelgenaue Kachelgrenzen, NoData, Höhenwerte, 5-km-Ausschnitt, Abbruch und
+  SHA256-geprüfte Wiederaufnahme einer bereits abgeschlossenen Kachel.
+- **Lebensraumkarte v1.2:** AOIs über 4096 m werden in Teilabfragen mit maximal
+  4096 m / 1024 Zellen zerlegt. Ein 200er-Treffer wird weiter unterteilt,
+  bis eine vollständige Antwort möglich ist. Getestet: 4,2-km-Mosaik,
+  Rasterausrichtung, doppelte Quell-ID, Wiederaufnahme, Fehler bei selbst auf
+  Zellebene nicht auflösbarer Begrenzung, NoData-Abdeckung.
+- **Sicherheit:** Das 64-Millionen-Zellen-Budget verhindert unkontrollierte
+  Ausgaben. Bei fehlender HTTP-Range-Unterstützung wird weiter kein nationales
+  COG heruntergeladen; `GET`-Antworten mit HTTP 200 werden sofort geschlossen.
+  Zusatzvektoren für Moore, Trockenwiesen und Haltestellen behalten bewusst
+  ihre bisherige Einzelabfrage-Begrenzung.
+- **Prüfung lokal:** 208 Python-Tests bestanden, drei plattformspezifische
+  übersprungen; Node-Syntax und WebGIS-Geometrietest erfolgreich. Ein echter
+  4096²-Download unter Windows, live Datenabfragen und der Minecraft-Import
+  bleiben als nächste manuelle Prüfungen offen. GitHub-CI für diesen Patch
+  ist noch getrennt zu beurteilen.
+
 Beide Weltdateien wurden erzeugt und binär unabhängig gelesen. Minecraft
 selbst stand in dieser Umgebung nicht zur Verfügung. Dieses Protokoll
 unterscheidet ausgeführte Prüfungen von offenen Prüfungen auf dem Schulgerät.

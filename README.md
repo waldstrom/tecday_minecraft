@@ -134,9 +134,9 @@ bleiben an ihrem Speicherort und können für mehrere Ausschnitte verwendet werd
 | swissTLM3D | GeoPackage als ZIP | Landesweiter Datensatz; explizit auswählbar |
 | swissSURFACE3D Raster | Oberflächenmodell als GeoTIFF | Optional: plausible Waldhöhen aus der Differenz zum Geländemodell |
 | swissBATHY3D | GeoTIFF oder ESRI-ASCII-Grid-ZIP | Optional: Seegrundhöhen in Lücken des DEM, nur in abgedeckten Seen |
-| Vegetationshöhenmodell LFI | Ausschnitt des nationalen 1-m-COG-Mosaiks | Reale Vegetationshöhe über Grund; bevorzugte Höhenquelle für Bäume |
-| Waldmischungsgrad LFI | Ausschnitt eines 10-m-Klassifikationsrasters | Über mindestens etwa 30 m gemittelte Laub-/Nadelbaumwahrscheinlichkeit |
-| Lebensraumkarte Schweiz v1.2 | Begrenzte Vektorabfrage, lokales Klassenraster und GeoJSON | Kartierte Lebensraumtypen für Grasland, Äcker, Reben, Wälder und weitere Flächen |
+| Vegetationshöhenmodell LFI | Gekachelte HTTP-Range-Ausschnitte des nationalen 1-m-COG-Mosaiks | Reale Vegetationshöhe über Grund; ein gemeinsames Raster auch bei Gebieten über 4 km |
+| Waldmischungsgrad LFI | Gekachelte Ausschnitte eines 10-m-Klassifikationsrasters | Über mindestens etwa 30 m gemittelte Laub-/Nadelbaumwahrscheinlichkeit |
+| Lebensraumkarte Schweiz v1.2 | Automatisch unterteilte Vektorabfragen, lokales Klassenraster und GeoJSON | TypoCH-Klassen auch für große Ausschnitte; jede Teilabfrage begrenzt und geprüft |
 
 Eine räumliche STAC-Suche schneidet die Quelldateien nicht serverseitig zu.
 Das Zuschneiden erfolgt bei der Verarbeitung. Insbesondere swissTLM3D kann
@@ -146,14 +146,20 @@ Option für den nationalen TLM-Download ausdrücklich aktiviert wurde.
 
 Bei LFI-Höhen und Waldmischungsgrad werden nur Rasterfenster per HTTP-Bereichsabruf
 geladen. Die Größe dieser Ausschnitte steht nach dem Zuschnitt fest; die Anwendung
-lädt dafür keine vollständigen nationalen Rasterdateien.
+lädt dafür keine vollständigen nationalen Rasterdateien. Bis zu 1024 × 1024
+Ausgabezellen werden pro Teilfenster verarbeitet und nach der Prüfung nahtlos
+zu einem LV95-GeoTIFF verbunden. Unterbrochene Downloads setzen bei bereits
+abgeschlossenen Kacheln fort.
 
 Zusätzlich werden **BAFU-Flachmoore**, **BAFU-Trockenwiesen/-weiden** und
 **BAV-ÖV-Haltestellen** für das Gebiet abgefragt. Sie beeinflussen tatsächlich die
 Bodenmaterialien beziehungsweise setzen kleine Orientierungselemente. Die drei
-Abfragen und die Lebensraumkarte sind auf **200 Objekte je Quelle** und höchstens
-**4096 m Kantenlänge** begrenzt. Erreichte Limits und Abdeckungslücken werden
-ausgewiesen; fehlende Klassen bleiben NoData und lassen andere Quellen wirken.
+Zusatzabfragen behalten die Grenze von **200 Objekten je Quelle** und höchstens
+**4096 m Kantenlänge**. Die Lebensraumkarte dagegen wird automatisch gekachelt:
+maximal 1024 Ausgabezellen und 4096 m pro Abfrage, bei 200 Treffern rekursiv
+kleinere Fenster. Kann ein Trefferlimit selbst auf Zellebene nicht sicher
+aufgelöst werden, wird der Datensatz als fehlgeschlagen gemeldet und nicht
+fälschlich als vollständig gespeichert. Lücken bleiben NoData.
 
 Downloads nutzen eine temporäre Teildatei, Fortschrittsmeldungen, begrenzte
 Wiederholungen und Fortsetzung, soweit der Server Range-Anfragen unterstützt.

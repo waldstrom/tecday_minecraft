@@ -35,8 +35,8 @@
     },
     {
       "path": "README.md",
-      "sha256": "a196c4c1dc45b9ab3cee9d9f34b81c2f14fb61226685a99d5675cdb67e765f50",
-      "bytes": 23366
+      "sha256": "6b01afec4432b6d1adb11fe035573ca0e052bedc0c062eb1462e3d01034fa0f9",
+      "bytes": 23849
     },
     {
       "path": "START_HIER.txt",
@@ -75,13 +75,13 @@
     },
     {
       "path": "docs/SWISS_DATA_SOURCES.md",
-      "sha256": "79705ec9d072ef46b84e249fe7dd7fbf06c2deb15eda896e38cf0f307ef8c6f3",
-      "bytes": 17502
+      "sha256": "108be7843e54735dbfe36d9212c69a67a8e19cd666a6611bf4811c723b606da2",
+      "bytes": 18775
     },
     {
       "path": "docs/VALIDATION.md",
-      "sha256": "de16f583073d419dddcf6ba57ddd7cf3f77f025cfa5fe935ea03ace191eeded0",
-      "bytes": 8926
+      "sha256": "c89ad975496542d8a3e9621d060f73f7d1c1a1a8fc7874a3fb103cc08da8b73a",
+      "bytes": 10568
     },
     {
       "path": "docs/images/mohlin-output.png",
@@ -195,8 +195,8 @@
     },
     {
       "path": "src/geocraft/habitat.py",
-      "sha256": "9a2bc2132b8abf8ec5ebc1535ddc9f8e7087f5184f5a742dc27ae3a2e629fa0c",
-      "bytes": 18119
+      "sha256": "060cf565f8fc0cf0870564e23c03fc5ac8fd4792f4c305b37c81f851d9cd7afa",
+      "bytes": 24513
     },
     {
       "path": "src/geocraft/jobs.py",
@@ -265,18 +265,18 @@
     },
     {
       "path": "src/geocraft/vegetation.py",
-      "sha256": "cc07099fd06de9e970c7b7ab9ba7af3b8f3087c6d72f0fe6513c93a2d6447af4",
-      "bytes": 14468
+      "sha256": "5e2bfad0ff033df86926c68e7995274fdde846d663f10d9ee9dde7c6e35d5527",
+      "bytes": 18718
     },
     {
       "path": "src/geocraft/web/app.js",
-      "sha256": "2031837df27a88de0d2dcd125007f5fac35fa70ae6fbcb4b3cdb354448917424",
-      "bytes": 77899
+      "sha256": "f79518e531d59e6c6f237a809c025b58893f9938d98d18f4540d660172e9e20a",
+      "bytes": 78270
     },
     {
       "path": "src/geocraft/web/index.html",
-      "sha256": "135956cb401c1136715fdd2a9d83008981554cefe3007f2ec2f52d711c7140f0",
-      "bytes": 36957
+      "sha256": "3ffcdff5181f0748307e1d3e6784cc98132d601046df04c1cc0d09d27e9256c5",
+      "bytes": 37260
     },
     {
       "path": "src/geocraft/web/styles.css",
@@ -305,8 +305,8 @@
     },
     {
       "path": "tests/test_catalog.py",
-      "sha256": "56d4df88c76531dcd50c736421875aa0186bc70e8a664906bd877ad0bf61bb3a",
-      "bytes": 8271
+      "sha256": "71cdf2c5c119c83aaf0d2fbf462df8a728db24a40b669c8078703c6845d2173d",
+      "bytes": 9421
     },
     {
       "path": "tests/test_classroom_processing.py",
@@ -320,8 +320,8 @@
     },
     {
       "path": "tests/test_habitat.py",
-      "sha256": "319dc55d73c777131989c33c9b646a3a5e685714d128824f8557c065f3b8cbfd",
-      "bytes": 8287
+      "sha256": "9c994dc7bfe207d3d674ac5f62ee80421efd305ff54afd7212fb639c9bc19b84",
+      "bytes": 11345
     },
     {
       "path": "tests/test_launcher.py",
@@ -370,8 +370,8 @@
     },
     {
       "path": "tests/test_vegetation.py",
-      "sha256": "259de24fe9a073264acd16eeff7e751977a40d3be79404d791eff2b1439353ef",
-      "bytes": 5531
+      "sha256": "b3d65709732b3bc6826035de1c411ee8b237c3756f150e80580cf1f3e4a59af8",
+      "bytes": 9001
     },
     {
       "path": "tests/test_webgis_workflow.py",
@@ -402,6 +402,11 @@
       "path": "tests/test_adventure_worldgen.py",
       "sha256": "83face7be0efcedfe7d6326b54c2c97fbee3deae8c3288024264a7c6235ff5df",
       "bytes": 9936
+    },
+    {
+      "path": "src/geocraft/raster_windows.py",
+      "sha256": "7f72bd23158bd81c980ebcd7df107a2642066bd7dda83e783657e5a7e96bf038",
+      "bytes": 3315
     }
   ]
 }

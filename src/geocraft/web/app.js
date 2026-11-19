@@ -345,7 +345,14 @@ function renderPlan(plan) {
     body.append(element("span", "asset-title", asset.title || asset.filename || asset.id || "Geodatendatei"));
     const info = element("span", "asset-info");
     info.append(element("span", "", `${asset.dataset || "Daten"} · ${asset.format || "Datei"}`));
-    info.append(element("span", "", ["cog_window", "feature_window"].includes(asset.download_mode) ? "Ausschnittdownload · Größe nach Zuschnitt" : formatBytes(sizeOf(asset))));
+    const isWindow = ["cog_window", "feature_window"].includes(asset.download_mode);
+    const chunkCount = Number(asset.chunk_count_estimate);
+    info.append(element("span", "", isWindow
+      ? `Hintergrunddownload · ${Number.isInteger(chunkCount) && chunkCount > 0 ? `${formatNumber(chunkCount)} Startkacheln · ` : ""}Größe nach Zuschnitt`
+      : formatBytes(sizeOf(asset))));
+    if (asset.download_mode === "feature_window") {
+      info.append(element("span", "", "Bei 200 Polygonen pro Kachel wird automatisch feiner unterteilt"));
+    }
     if (asset.dataset === "orthophoto") {
       const year = Number(asset.acquisition_year);
       info.append(element("span", "asset-date", year >= 1900 && year <= 2100 ? `Bildjahr ${year} · Jahreszeit nicht bestätigt` : "Bildjahr unbekannt"));

@@ -21,7 +21,7 @@ welche Quelle tatsächlich den Weltexport verändert.
 | [swissBATHY3D](https://www.swisstopo.admin.ch/en/height-model-swissbathy3d) | `ch.swisstopo.swissbathy3d` | Optionale Seegrundhöhen | Nur ausgewählte Seen; GeoTIFF oder ESRI-ASCII-Grid-ZIP, teilweise ganzer See |
 | [Vegetationshöhenmodell LFI](https://www.envidat.ch/metadata/vegetation-height-model-nfi) | EnviDat DOI `10.16904/1000001.1` / zugehörige Collection `ch.bafu.landesforstinventar-vegetationshoehenmodell` | Bevorzugte reale Höhen über Grund für Vegetation | Aktuelles nationales 1-m-COG-Mosaik, nur AOI per HTTP-Range |
 | [Waldmischungsgrad LFI](https://www.envidat.ch/metadata/forest-type-nfi) | `ch.bafu.landesforstinventar-waldmischungsgrad` | Räumlich gemittelte Orientierung für Laub-/Nadelbaummischung | 10-m-Raster mit Laubbaum-Wahrscheinlichkeit, nur AOI per HTTP-Range |
-| [Lebensraumkarte Schweiz v1.2](https://www.envidat.ch/metadata/the-habitat-map-of-switzerland-v1_2-2025) | `ch.bafu.lebensraumkarte-schweiz` | TypoCH-Klassen für Wiesen, Äcker, Reben, Wälder und weitere Lebensräume | Begrenzte GeoAdmin-Vektorabfrage, lokal auf Blockraster abgebildet |
+| [Lebensraumkarte Schweiz v1.2](https://www.envidat.ch/metadata/the-habitat-map-of-switzerland-v1_2-2025) | `ch.bafu.lebensraumkarte-schweiz` | TypoCH-Klassen für Wiesen, Äcker, Reben, Wälder und weitere Lebensräume | Gekachelte GeoAdmin-Vektorabfragen, lokal auf Blockraster abgebildet |
 
 Alle Geometrien und Raster werden für die Verarbeitung auf **LV95 / EPSG:2056**
 und ein gemeinsames Blockraster bezogen. Ein STAC-Bounding-Box-Filter sucht passende
@@ -45,8 +45,12 @@ Erfassungsteilgebiete; die Anwendung ermittelt daher über den offiziellen
 EnviDat-Datensatz das vollständige nationale Mosaik.
 
 Das nationale COG ist etwa 62 GB groß. GeoCraft lädt es **nicht vollständig**:
-Ein überprüfter HTTP-206-Bereichsabruf und Rasterfenster liefern nur die benötigten
-Blöcke für höchstens 1024 × 1024 Ausgabezellen. Ohne Range-Unterstützung bricht
+Ein überprüfter HTTP-206-Bereichsabruf liefert nur die benötigten Blöcke. Jedes
+Teilfenster enthält höchstens **1024 × 1024 Zellen**. Der Hintergrundauftrag
+fügt die geprüften Fenster pixelgenau zu einem gemeinsamen LV95-Raster zusammen,
+auch bei **4 km und größeren Gebieten**. Bereits geladene Fenster liegen bis
+zum erfolgreichen Abschluss in einem SHA256-geprüften lokalen Zwischenspeicher;
+bei Abbruch oder Netzstörung werden sie erneut verwendet. Ohne Range-Unterstützung bricht
 dieser optionale Datenweg ab. Gültige Nullhöhen bleiben Null; NoData bleibt fehlend.
 Beim Verkleinern erhält die Maximum-Resampling-Methode Kronenspitzen innerhalb
 einer Ausgabezelle. Downloadnachweise enthalten den tatsächlichen Ausschnitt,
@@ -73,14 +77,27 @@ nachvollziehbarer GeoJSON-Snapshot gespeichert. Das sind echte Exportdaten:
 
 Diese Abfragen sind auf 4096 m Kantenlänge und 200 Objekte je Quelle begrenzt.
 Eine erreichte Objektgrenze wird als mögliche Unvollständigkeit ausgewiesen.
-Es gibt keine Aufteilung der Schweiz in viele Abfragefenster und keine versteckte
-Vollabfrage. Die Lebensraumkarte nutzt ebenfalls einen begrenzten Gebietszugriff;
+Es gibt für diese drei Zusatzquellen keine automatische Aufteilung und keine versteckte
+Vollabfrage. **Anders die Lebensraumkarte:** Sie wird bei größeren AOIs in
+höchstens 1024 Zellen / 4096 m große Teilfenster zerlegt. Die 200er-Objektgrenze
+gilt für jede Teilabfrage; bei Erreichen dieser Grenze wird das Fenster
+pixelgenau weiter unterteilt. Ist selbst in einer Zelle keine vollständige
+Antwort möglich oder wären über 4096 Abfragen nötig, bleibt der Auftrag
+transparent unvollständig und wird nicht als belastbares Raster übernommen.
+Bereits abgeschlossene Abfragekacheln werden beim nächsten Versuch wiederverwendet.
+Die Lebensraumkarte nutzt weiterhin nur den gewählten Gebietszugriff;
 ein Habitat-Code beschreibt eine kartierte oder modellierte Klasse, keine
 garantierte aktuelle Feldbeobachtung. Das zugeschnittene GeoJSON wird neben dem
 Klassenraster erhalten; nicht abgedeckte Zellen bleiben NoData. Verwendet wird
 die aktuelle Version v1.2, nicht die ältere v1.1. Karten mit statistischen Informationen,
 beispielsweise die Arealstatistik, werden weiterhin nicht in physische Geometrie
 umgedeutet.
+
+Das Sicherheitsbudget für optionale Ausschnittraster beträgt maximal 16 384
+Zellen pro Seite und 64 Millionen Rasterzellen insgesamt. Der Minecraft-Export
+ist separat auf 4096 × 4096 Blockspalten begrenzt. Mehrere Teilfenster sind
+keine zusätzlichen ausgewählten Dateien im Downloadplan. Fortschritt, Kachelzahl,
+Wiederaufnahme und Herkunft erscheinen im Auftragsprotokoll und Quellennachweis.
 
 ## SWISSIMAGE: Bildjahr, Sommer und Blockfarbe
 

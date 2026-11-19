@@ -1,10 +1,9 @@
-"""Bounded, current WSL Habitat Map AOI import with published TypoCH codes.
+"""Tiled WSL Habitat Map AOI import with published TypoCH codes.
 
-The current v1.2 product is vector data, not a national Cloud Optimized GeoTIFF.
-One official identify request is clipped and rasterized at block centres. A hit
-on the service's 200-feature limit is always reported as potentially incomplete;
-missing cells remain NoData. No pagination, spatial subdivision or national
-archive download is hidden behind this small-area import.
+The v1.2 product is vector data, not a national Cloud Optimized GeoTIFF.
+Each official identify request is bounded to 1024 cells and 4096 metres; when
+200 results indicate possible truncation, subdivide by pixel boundaries until
+the answer is unambiguous. Only the requested local AOI is rasterized.
 
 Code meanings come from the publisher's v1.2 CSV (see _habitat_codes.py).
 Minecraft materials and symbolic tree kinds are explicit rendering choices.
@@ -15,10 +14,13 @@ import hashlib
 import json
 import math
 import re
+import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
 from ._habitat_codes import HABITAT_CODES, SOURCE_SHA256
+from .raster_windows import (MAX_TILE_CELLS, grid_tiles, output_grid, sha256_file, split_tile,
+                             tile_bounds)
 from .semantics import SemanticRule
 
 COLLECTION = "ch.bafu.lebensraumkarte-schweiz"
@@ -34,6 +36,7 @@ ATTRIBUTION = ("Price, B., Kolecka, N., Ginzler, C., Rüetschi, M., Allemann, R.
 MAX_FEATURES = 200
 MAX_BYTES = 12_000_000
 MAX_AOI_METRES = 4096
+MAX_QUERIES = 4096
 
 
 def _check(cancelled):
@@ -42,21 +45,12 @@ def _check(cancelled):
 
 
 def _grid(bbox, resolution):
-    from .catalog import validate_bbox
-    bounds = validate_bbox(bbox)
-    resolution = float(resolution)
-    if not math.isfinite(resolution) or not .5 <= resolution <= 20:
-        raise ValueError("Lebensraum-Auflösung muss zwischen 0,5 und 20 Metern liegen.")
-    width = math.ceil((bounds[2] - bounds[0]) / resolution)
-    height = math.ceil((bounds[3] - bounds[1]) / resolution)
-    if max(width, height) > 1024 or max(bounds[2] - bounds[0], bounds[3] - bounds[1]) > MAX_AOI_METRES:
-        raise ValueError("Lebensraum-Abfrage ist auf 4096 m und 1024 × 1024 Ausgabezellen begrenzt.")
-    return bounds, resolution, width, height
+    return output_grid(bbox, resolution, "Lebensraumkarte")
 
 
 def discover_habitat_asset(bbox_lv95, resolution=2):
     """Describe a bounded feature snapshot; availability is checked on download."""
-    bounds, resolution, _, _ = _grid(bbox_lv95, resolution)
+    bounds, resolution, width, height = _grid(bbox_lv95, resolution)
     identifier = hashlib.sha256(json.dumps([COLLECTION, bounds, resolution]).encode()).hexdigest()[:20]
     return {
         "id": identifier, "dataset": "habitat", "title": "WSL-Lebensraumkarte v1.2 – Gebietsausschnitt",
@@ -67,12 +61,16 @@ def discover_habitat_asset(bbox_lv95, resolution=2):
         "date_kind": "classified_multi_year_map", "season_verified": False, "source_version": "1.2",
         "date_note": "Lebensraumkarte v1.2 2025; Klassifikation aus mehreren Quelldatensätzen, kein Bildaufnahmedatum.",
         "bbox_lv95": bounds, "resolution_m": resolution, "resolution": resolution,
+        "output_cells": [width, height],
+        "chunk_count_estimate": sum(1 for _ in grid_tiles(bounds, resolution, width, height,
+                                        max_cells=MAX_TILE_CELLS, max_metres=MAX_AOI_METRES)),
+        "max_chunk_cells": MAX_TILE_CELLS, "max_chunk_metres": MAX_AOI_METRES,
         "scope": "aoi", "requires_confirmation": False, "epsg": 2056, "proj:epsg": 2056,
         "provider": "WSL / Bundesamt für Umwelt BAFU", "attribution": ATTRIBUTION,
         "license": "Creative Commons Attribution (CC BY 4.0)", "license_url": LICENSE_URL,
         "source_url": PRODUCT_URL, "doi": DOI, "codebook_url": CODEBOOK_URL,
         "codebook_sha256": SOURCE_SHA256, "query_limit": MAX_FEATURES,
-        "availability_note": "Eine Gebietsabfrage mit höchstens 200 Polygonen; bei Limit oder Lücken als unvollständig ausgewiesen.",
+        "availability_note": "Hintergrunddownload in begrenzten 1024-Zellen/4096-m-Kacheln; bei 200 Polygonen automatisch feinere Teilabfragen, Wiederaufnahme nach Abbruch.",
     }
 
 
@@ -218,12 +216,45 @@ def _polygons(geometry):
             yield from _polygons(part)
 
 
+def _query_cache(destination, asset):
+    token = hashlib.sha256(json.dumps({"source": COLLECTION, "url": asset["url"],
+        "bbox": asset["bbox_lv95"], "resolution": asset["resolution_m"], "schema": 2},
+        sort_keys=True).encode()).hexdigest()[:16]
+    return destination.with_name(destination.name + f".chunks-{token}")
+
+
+def _features_for_tile(directory, tile, bounds, cancelled):
+    """Store one verified response, so restart never needs to refetch completed tiles."""
+    from .downloads import _atomic_json
+
+    path = directory / (tile.key + ".json")
+    if path.is_file():
+        try:
+            cached = json.loads(path.read_text(encoding="utf-8"))
+            records = cached["records"]
+            payload = json.dumps(records, sort_keys=True, ensure_ascii=False).encode()
+            if (cached.get("collection") == COLLECTION and cached.get("bbox_lv95") == bounds
+                    and isinstance(records, list)
+                    and cached.get("checksum") == hashlib.sha256(payload).hexdigest()):
+                return records, cached["response_sha256"], True
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    _check(cancelled)
+    records, response_sha = _fetch_features(bounds, cancelled)
+    _check(cancelled)
+    payload = json.dumps(records, sort_keys=True, ensure_ascii=False).encode()
+    _atomic_json(path, {"collection": COLLECTION, "bbox_lv95": bounds, "records": records,
+        "response_sha256": response_sha, "checksum": hashlib.sha256(payload).hexdigest()})
+    return records, response_sha, False
+
+
 def download_habitat_window(asset, destination: Path, *, progress=None, cancelled=None):
-    """Save an exact AOI classification TIFF, clipped GeoJSON and source receipt."""
+    """Query adaptively subdivided cells, then mosaic one seamless class TIFF."""
     import numpy as np
     import rasterio
     from rasterio.features import rasterize
     from rasterio.transform import from_origin
+    from rasterio.windows import Window
     from shapely import force_2d, make_valid
     from shapely.errors import GEOSException
     from shapely.geometry import box, mapping, shape
@@ -234,90 +265,159 @@ def download_habitat_window(asset, destination: Path, *, progress=None, cancelle
             or asset.get("url") != IDENTIFY_URL or asset.get("download_mode") != "feature_window"):
         raise ValueError("Nur der verifizierte öffentliche Lebensraumdienst ist für diesen Import erlaubt.")
     bounds, resolution, width, height = _grid(asset["bbox_lv95"], asset["resolution_m"])
-    if progress:
-        progress(5, "WSL-Lebensraumpolygone im Gebiet lesen")
-    records, response_sha = _fetch_features(bounds, cancelled)
-    _check(cancelled)
-    warnings, features, entries, seen = [], [], [], set()
-    rejected, unknown = 0, 0
-    truncated = len(records) >= MAX_FEATURES
-    if truncated:
-        warnings.append(f"WSL-Lebensraumkarte: Abfragelimit von {MAX_FEATURES} Polygonen erreicht; der Ausschnitt ist möglicherweise unvollständig. Gebiet verkleinern oder kantonale Originaldaten lokal importieren.")
-    aoi = box(*bounds)
-    for record in records[:MAX_FEATURES]:
-        _check(cancelled)
-        if not isinstance(record, dict) or record.get("layerBodId") != COLLECTION or not record.get("geometry"):
-            rejected += 1
-            continue
-        if not isinstance(record.get("properties"), dict):
-            rejected += 1
-            continue
-        props = dict(record["properties"])
-        code = habitat_code(props)
-        if code is None:
-            unknown += 1
-            continue
-        raw_identity = record.get("featureId", record.get("id"))
-        identity = str(raw_identity) if raw_identity is not None else ""
-        if identity and identity in seen:
-            continue
-        if identity:
-            seen.add(identity)
-        try:
-            geometry = force_2d(shape(record["geometry"]))
-            if not geometry.is_valid:
-                geometry = make_valid(geometry)
-            polygons = list(_polygons(geometry.intersection(aoi)))
-            if not polygons:
-                rejected += 1
-                continue
-            geometry = unary_union(polygons)
-        except (ValueError, TypeError, GEOSException):
-            rejected += 1
-            continue
-        if geometry.is_empty or not math.isfinite(geometry.area) or geometry.area <= 0:
-            rejected += 1
-            continue
-        props.update({"_habitat_code": code, "_habitat_source": COLLECTION, "_source_feature_id": identity})
-        features.append({"type": "Feature", "id": identity, "properties": props, "geometry": mapping(geometry)})
-        semantic = habitat_rule(code)
-        entries.append((semantic.priority if semantic else 0, -geometry.area, identity, geometry, code))
-    if unknown:
-        warnings.append(f"WSL-Lebensraumkarte: {unknown} unbekannte TypoCH-Klassen bleiben ohne Materialzuordnung; keine Klassen geraten.")
-    if rejected:
-        warnings.append(f"WSL-Lebensraumkarte: {rejected} ungeeignete oder außerhalb liegende Geometrien verworfen.")
-    if not entries:
-        raise ValueError("Die WSL-Lebensraumkarte liefert im Ausschnitt keine nutzbaren, bekannten Polygonklassen.")
-    entries.sort(key=lambda entry: entry[:3])
-    transform = from_origin(bounds[0], bounds[3], resolution, resolution)
-    data = rasterize([(entry[3], entry[4]) for entry in entries], out_shape=(height, width), transform=transform,
-                     fill=0, dtype="uint16", all_touched=False)
-    valid = data != 0
-    if not valid.any():
-        raise ValueError("Die Lebensraumpolygone decken keine Ausgabezelle im gewählten Ausschnitt ab.")
-    fraction = float(valid.mean())
-    if fraction < .999:
-        warnings.append(f"WSL-Lebensraumkarte deckt {fraction:.1%} der Ausgabezellen ab; nicht erfasste Flächen bleiben NoData und nutzen andere Quellen.")
     destination = Path(destination)
+    from .vegetation import _cached_window
+    cached = _cached_window(asset, destination)
+    if cached and Path(cached["receipt"].get("source_features_path", "")).is_file():
+        return cached
+
+    tiles = list(grid_tiles(bounds, resolution, width, height, max_metres=MAX_AOI_METRES))
+    pending = list(reversed(tiles))
+    directory = _query_cache(destination, asset)
+    leaves = []
+    request_count = network_count = subdivision_count = 0
+    last_progress = 5.0
+    if progress:
+        progress(5, f"WSL-Lebensraumkarte: {len(tiles)} Startkacheln im Hintergrund abrufen")
+    # Query only the AOI. A 200-hit response might be truncated even when its
+    # polygons happen to cover all cells, so it must *never* be used as final.
+    while pending:
+        _check(cancelled)
+        if request_count >= MAX_QUERIES:
+            raise ValueError(f"Lebensraumkarte: mehr als {MAX_QUERIES} Teilabfragen nötig; "
+                             "Ausschnitt verkleinern oder die Auflösung reduzieren. Zwischengespeicherte Kacheln bleiben erhalten.")
+        tile = pending.pop()
+        query_bounds = tile_bounds(bounds, resolution, tile)
+        try:
+            records, _, reused = _features_for_tile(directory, tile, query_bounds, cancelled)
+        except ValueError as exc:
+            # An oversized feature payload is also a reason to subdivide.
+            if "überschreitet 12 MB" not in str(exc):
+                raise
+            if not (children := split_tile(tile)):
+                raise ValueError("Lebensraum-Abfrage ist selbst für eine Rasterzelle zu groß.") from exc
+            pending.extend(reversed(children))
+            request_count += 1
+            subdivision_count += 1
+            continue
+        request_count += 1
+        network_count += not reused
+        if len(records) >= MAX_FEATURES:
+            if not (children := split_tile(tile)):
+                raise ValueError("Lebensraumdienst meldet mindestens 200 Polygone in einer einzelnen Rasterzelle. "
+                                 "Vollständigkeit nicht belegbar; Raster nicht als vollständig gespeichert.")
+            pending.extend(reversed(children))
+            subdivision_count += 1
+        else:
+            leaves.append(tile)
+        if progress and (request_count % 4 == 0 or not pending):
+            ratio = len(leaves) / max(len(tiles), len(leaves) + len(pending))
+            last_progress = max(last_progress, 5 + 62 * ratio)
+            progress(last_progress, f"Lebensraum-Abfragen {request_count} · fertige Kacheln {len(leaves)} · offen {len(pending)}")
+    _check(cancelled)
+    warnings, features_by_id = [], {}
+    rejected = unknown = segment_count = returned_count = valid_count = 0
+    class_totals = {}
+    response_hashes = []
+    aoi = box(*bounds)
+    transform = from_origin(bounds[0], bounds[3], resolution, resolution)
     destination.parent.mkdir(parents=True, exist_ok=True)
     temporary = destination.with_name(destination.name + ".part.tif")
     geojson = destination.with_suffix(".geojson")
     geojson_part = geojson.with_name(geojson.name + ".part")
     fetched_at = datetime.now(timezone.utc).isoformat()
-    feature_collection = {"type": "FeatureCollection", "features": features, "bbox": bounds,
-        "crs": {"type": "name", "properties": {"name": "urn:ogc:def:crs:EPSG::2056"}},
-        "source": {"collection": COLLECTION, "source_url": PRODUCT_URL, "attribution": ATTRIBUTION,
-                   "license_url": LICENSE_URL, "fetched_at": fetched_at, "possibly_truncated": truncated}}
     try:
-        if progress:
-            progress(75, "TypoCH-Polygone auf das Minecraft-Raster abbilden")
         with rasterio.open(temporary, "w", driver="GTiff", width=width, height=height, count=1,
                            crs="EPSG:2056", transform=transform, dtype="uint16", nodata=0,
+                           tiled=True, blockxsize=256, blockysize=256,
                            compress="deflate", predictor=2) as output:
-            output.write(data, 1)
+            for index, tile in enumerate(leaves, 1):
+                _check(cancelled)
+                query_bounds = tile_bounds(bounds, resolution, tile)
+                records, response_sha, _ = _features_for_tile(directory, tile, query_bounds, cancelled)
+                returned_count += len(records)
+                response_hashes.append((tile.key, response_sha))
+                entries, seen = [], set()
+                for record in records:
+                    _check(cancelled)
+                    if not isinstance(record, dict) or record.get("layerBodId") != COLLECTION or not record.get("geometry"):
+                        rejected += 1
+                        continue
+                    if not isinstance(record.get("properties"), dict):
+                        rejected += 1
+                        continue
+                    props = dict(record["properties"])
+                    code = habitat_code(props)
+                    if code is None:
+                        unknown += 1
+                        continue
+                    raw_identity = record.get("featureId", record.get("id"))
+                    identity = str(raw_identity) if raw_identity is not None else ""
+                    if identity and identity in seen:
+                        continue
+                    if identity:
+                        seen.add(identity)
+                    try:
+                        geometry = force_2d(shape(record["geometry"]))
+                        if not geometry.is_valid:
+                            geometry = make_valid(geometry)
+                        polygons = list(_polygons(geometry.intersection(box(*query_bounds).intersection(aoi))))
+                        if not polygons:
+                            rejected += 1
+                            continue
+                        geometry = unary_union(polygons)
+                    except (ValueError, TypeError, GEOSException):
+                        rejected += 1
+                        continue
+                    if geometry.is_empty or not math.isfinite(geometry.area) or geometry.area <= 0:
+                        rejected += 1
+                        continue
+                    props.update({"_habitat_code": code, "_habitat_source": COLLECTION,
+                                  "_source_feature_id": identity})
+                    if not identity:
+                        identity = "no-id-" + hashlib.sha256(json.dumps(
+                            [code, mapping(geometry)], sort_keys=True).encode()).hexdigest()[:20]
+                    if identity in features_by_id:
+                        previous = features_by_id[identity]
+                        previous["geometry"] = mapping(unary_union([shape(previous["geometry"]), geometry]))
+                    else:
+                        features_by_id[identity] = {"type": "Feature", "id": identity,
+                            "properties": props, "geometry": mapping(geometry)}
+                    semantic = habitat_rule(code)
+                    entries.append((semantic.priority if semantic else 0, -geometry.area, identity, geometry, code))
+                    segment_count += 1
+                entries.sort(key=lambda entry: entry[:3])
+                local_transform = from_origin(query_bounds[0], query_bounds[3], resolution, resolution)
+                data = rasterize([(entry[3], entry[4]) for entry in entries],
+                    out_shape=(tile.height, tile.width), transform=local_transform,
+                    fill=0, dtype="uint16", all_touched=False)
+                valid_count += int(np.count_nonzero(data))
+                values, counts = np.unique(data[data != 0], return_counts=True)
+                for code, count in zip(values, counts):
+                    class_totals[int(code)] = class_totals.get(int(code), 0) + int(count)
+                output.write(data, 1, window=Window(tile.col, tile.row, tile.width, tile.height))
+                if progress and (index % 4 == 0 or index == len(leaves)):
+                    progress(68 + 26 * index / len(leaves), f"TypoCH-Klassifikation {index}/{len(leaves)} Kacheln mosaikiert")
             output.update_tags(classification="TypoCH_NUM", source=PRODUCT_URL, source_version="1.2",
                                codebook=CODEBOOK_URL, reference_year="2025", fetched_at=fetched_at,
-                               rasterization="polygon_cell_center", possibly_truncated=str(truncated).lower())
+                               rasterization="polygon_cell_center", possibly_truncated="false")
+        if not features_by_id:
+            raise ValueError("Die WSL-Lebensraumkarte liefert im Ausschnitt keine nutzbaren, bekannten Polygonklassen.")
+        if not valid_count:
+            raise ValueError("Die Lebensraumpolygone decken keine Ausgabezelle im gewählten Ausschnitt ab.")
+        fraction = valid_count / (width * height)
+        if unknown:
+            warnings.append(f"WSL-Lebensraumkarte: {unknown} unbekannte TypoCH-Klassen bleiben ohne Materialzuordnung; keine Klassen geraten.")
+        if rejected:
+            warnings.append(f"WSL-Lebensraumkarte: {rejected} ungeeignete oder außerhalb liegende Geometrien verworfen.")
+        if fraction < .999:
+            warnings.append(f"WSL-Lebensraumkarte deckt {fraction:.1%} der Ausgabezellen ab; nicht erfasste Flächen bleiben NoData und nutzen andere Quellen.")
+        features = list(features_by_id.values())
+        feature_collection = {"type": "FeatureCollection", "features": features, "bbox": bounds,
+            "crs": {"type": "name", "properties": {"name": "urn:ogc:def:crs:EPSG::2056"}},
+            "source": {"collection": COLLECTION, "source_url": PRODUCT_URL, "attribution": ATTRIBUTION,
+                       "license_url": LICENSE_URL, "fetched_at": fetched_at, "possibly_truncated": False,
+                       "query_count": request_count, "subdivided_queries": subdivision_count}}
         geojson_part.write_text(json.dumps(feature_collection, ensure_ascii=False), encoding="utf-8")
         _check(cancelled)
         geojson_part.replace(geojson)
@@ -325,21 +425,26 @@ def download_habitat_window(asset, destination: Path, *, progress=None, cancelle
     finally:
         temporary.unlink(missing_ok=True)
         geojson_part.unlink(missing_ok=True)
-    values, counts = np.unique(data[valid], return_counts=True)
-    class_counts = {str(int(code)): {"label": HABITAT_CODES[int(code)][2], "columns": int(count),
-                    "material": habitat_rule(int(code)).material if habitat_rule(int(code)) else None}
-                    for code, count in zip(values, counts)}
+    class_counts = {str(code): {"label": HABITAT_CODES[code][2], "columns": count,
+                    "material": habitat_rule(code).material if habitat_rule(code) else None}
+                    for code, count in sorted(class_totals.items())}
+    response_sha = (response_hashes[0][1] if len(response_hashes) == 1 else
+                    hashlib.sha256(json.dumps(sorted(response_hashes)).encode()).hexdigest())
     receipt = dict(asset)
     receipt.update({"local_path": str(destination), "usable_paths": [str(destination)],
-        "size_bytes": destination.stat().st_size, "sha256": hashlib.sha256(destination.read_bytes()).hexdigest(),
+        "size_bytes": destination.stat().st_size, "sha256": sha256_file(destination),
         "extracted_bbox_lv95": [bounds[0], bounds[3] - height * resolution, bounds[0] + width * resolution, bounds[3]],
         "rasterization": "polygon_cell_center", "resampling": "nearest", "valid_fraction": fraction,
-        "feature_count": len(features), "returned_count": len(records), "unknown_class_count": unknown,
+        "feature_count": len(features_by_id), "segment_count": segment_count,
+        "returned_count": returned_count, "unknown_class_count": unknown,
         "rejected_geometry_count": rejected, "class_counts": class_counts, "fetched_at": fetched_at,
         "source_features_path": str(geojson), "response_sha256": response_sha, "warnings": warnings,
-        "status": "possibly_truncated" if truncated else "partial_coverage" if fraction < .999 else "available"})
+        "status": "partial_coverage" if fraction < .999 else "available",
+        "chunk_count": len(leaves), "query_count": request_count, "network_query_count": network_count,
+        "subdivided_queries": subdivision_count, "chunked_download": True})
     destination.with_suffix(destination.suffix + ".asset.json").write_text(
         json.dumps(receipt, ensure_ascii=False, indent=2), encoding="utf-8")
+    shutil.rmtree(directory, ignore_errors=True)  # Completed query cache; partial jobs retain it.
     if progress:
-        progress(100, "WSL-Lebensraum-Ausschnitt gespeichert")
+        progress(100, f"WSL-Lebensraumkarte: {len(leaves)} Kacheln zusammengefügt")
     return {"path": str(destination), "receipt": receipt}
