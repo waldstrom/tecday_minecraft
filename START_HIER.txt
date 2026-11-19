@@ -1,0 +1,31 @@
+GEOCRAFT STUDIO
+Geodaten herunterladen und Minecraft-Welten erstellen
+
+1. Dieses ZIP vollstaendig entpacken.
+2. Falls noch kein Conda installiert ist:
+   Miniforge fuer Windows x86_64 von https://conda-forge.org/download/
+   installieren. Die Option "Just Me" reicht.
+3. Install_Conda.bat doppelklicken und Installation abwarten.
+4. Start_Dashboard.bat doppelklicken.
+5. Im Browser "Offline-Demo starten" oder ein echtes Gebiet auswaehlen.
+
+Der Dienst laeuft nur auf deinem Computer. Das Konsolenfenster offen lassen.
+Stop_Dashboard.bat oder Strg+C beendet den Dienst.
+
+Echte Geodaten:
+Ort suchen -> Gebiet festlegen -> verfuegbare Daten finden ->
+Dateien auswaehlen und herunterladen -> Welt erzeugen.
+
+Weltimport:
+Welt-ZIP entpacken und den darin enthaltenen GeoCraft-Weltordner nach
+%APPDATA%\.minecraft\saves kopieren.
+Zielversion: Minecraft Java Edition 1.20.4. Keine Bedrock-Welt.
+
+Weitere Informationen:
+README.md                  Funktionen und Ablauf
+docs/INSTALL_WINDOWS.md    Conda-Optionen und Fehlerhilfe
+docs/FME_PORTING.md        Uebertragung der Workbench und Grenzen
+docs/VALIDATION.md         Tatsaechlich ausgefuehrte Pruefungen
+
+Das Repository benoetigt weder FME noch einen OpenAI-API-Schluessel.
+Die Offline-Demo verwendet ausschliesslich synthetische Daten.

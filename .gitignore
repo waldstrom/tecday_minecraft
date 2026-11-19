@@ -1,0 +1,15 @@
+data/
+.conda-env/
+.venv/
+.geocraft-install.json
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.log
+.DS_Store
+Thumbs.db

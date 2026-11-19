@@ -1,0 +1,232 @@
+{
+  "name": "GeoCraft Studio",
+  "version": "1.0.0",
+  "created_date": "2026-11-19",
+  "files": [
+    {
+      "path": ".gitattributes",
+      "sha256": "da5293232b060d31194e757d6bbc6cdce0aedd41075388750e594e0cd3678035",
+      "bytes": 112
+    },
+    {
+      "path": ".github/workflows/tests.yml",
+      "sha256": "6e24756cb5637098bb2ae10186990079fa065cdeb61fccbafd37e25749232400",
+      "bytes": 1431
+    },
+    {
+      "path": ".gitignore",
+      "sha256": "f3c148907bedc6c019241d002b0b0aa49f1bfa1a11fbb69f93e00c13fa8b1cbe",
+      "bytes": 156
+    },
+    {
+      "path": "Diagnose.bat",
+      "sha256": "850909defeceafa4b763b1cbe0cebb9170737b9df83a533f0fc46f169ab88bc6",
+      "bytes": 203
+    },
+    {
+      "path": "Install_Conda.bat",
+      "sha256": "b87b09fbabd225d59d5d46bec27464025cb5c526c6b1f078d6f410cac354f047",
+      "bytes": 338
+    },
+    {
+      "path": "LICENSE",
+      "sha256": "a5940e6d1e3c54c2f19b9ff527357117d98d1a620615543679b328e22f5b418d",
+      "bytes": 1085
+    },
+    {
+      "path": "README.md",
+      "sha256": "4cc5ea8b42a8b01be0330440c69e497d28bdf920b6a973f270bdf980386d49a7",
+      "bytes": 9970
+    },
+    {
+      "path": "START_HIER.txt",
+      "sha256": "f35cf5724f8e0938f0791ab78cf8aa5e5808232530a456eaf093748b047b2191",
+      "bytes": 1281
+    },
+    {
+      "path": "Start_Dashboard.bat",
+      "sha256": "d5db7c0b8cb1ca2fc00c3046128b0b8e398d807e68935d1370bca16de286ddd8",
+      "bytes": 257
+    },
+    {
+      "path": "Stop_Dashboard.bat",
+      "sha256": "a3d75d4972a43b60d8c591a0e6b610b34a0429c7de9031a6e9b19a6ebc57cd2a",
+      "bytes": 233
+    },
+    {
+      "path": "Update_Environment.bat",
+      "sha256": "963d7567b4a1ec20a6db10a51d3e15ba99253e8be8039b4c7e910f5e7e7d2e20",
+      "bytes": 212
+    },
+    {
+      "path": "docs/FME_PORTING.md",
+      "sha256": "839f97db8fcd81a546b0fe75facd84346c6d5b410ef5dd556425946522f0227a",
+      "bytes": 6433
+    },
+    {
+      "path": "docs/INSTALL_WINDOWS.md",
+      "sha256": "80588a42cda72e98cb8c91ce6f3e8b7670d6b5a5b835677ce674f42987c17670",
+      "bytes": 4675
+    },
+    {
+      "path": "docs/VALIDATION.md",
+      "sha256": "55cc57523e78ba224d385c3bb6564f34501c5f5495ec7d6b2de16ac134d7f62b",
+      "bytes": 5662
+    },
+    {
+      "path": "docs/images/mohlin-output.png",
+      "sha256": "279a2bb0abea06e607ed66683302664d9393bd1ea0e92b811220de72ea787b2a",
+      "bytes": 23878
+    },
+    {
+      "path": "environment.yml",
+      "sha256": "5a4dee390ff5c43021a69fe84e251a16c4dc9d7bae8c6751ed1a64ab7859221c",
+      "bytes": 413
+    },
+    {
+      "path": "pyproject.toml",
+      "sha256": "f2c5833b376f5afc06ad0e68a958379eb2358d4091fe869b7ffc7cffc15787ac",
+      "bytes": 997
+    },
+    {
+      "path": "reference/workbench_inventory.json",
+      "sha256": "696f98ef50f0e3987639652632fa02ad9fcc4b0aa7ebb6b00cf27ab1fb1fa167",
+      "bytes": 190456
+    },
+    {
+      "path": "requirements.txt",
+      "sha256": "35a821a70a16eebf6cfc07c1eda37eb65ece8f896f33bc9cb81450dc3b248b9f",
+      "bytes": 133
+    },
+    {
+      "path": "scripts/common.ps1",
+      "sha256": "a3ea9866579b245f66d7432c3990af9b68534f6c4e30fdc6581355446e574117",
+      "bytes": 2159
+    },
+    {
+      "path": "scripts/doctor.ps1",
+      "sha256": "dfe3159d5d90761990302d13d8c75faaa73d937b814714a287029b754cf9d95b",
+      "bytes": 344
+    },
+    {
+      "path": "scripts/inspect_fmw.py",
+      "sha256": "b8f660214d7ff41a3dd6538dabe3fe70bcfb26d4327bed00e46c46b342f804e5",
+      "bytes": 2935
+    },
+    {
+      "path": "scripts/install.ps1",
+      "sha256": "e34010a238c8c273463c96cd2c59118575baaaa5ac7308e5f4c196bd83f9f921",
+      "bytes": 2172
+    },
+    {
+      "path": "scripts/start.ps1",
+      "sha256": "46ca46c9216a77344bc76beebef44d4326140d71e9b460802c9298ca0afed5ee",
+      "bytes": 718
+    },
+    {
+      "path": "scripts/stop.ps1",
+      "sha256": "0ee5c1ff76200e30b2b8bca1a0494a270e8c1076fb738d7eb3f4e7dfaedf8750",
+      "bytes": 344
+    },
+    {
+      "path": "src/geocraft/__init__.py",
+      "sha256": "c4d13685fb43209ec6920957b7b84aa958830f2a1eb883085282f6b4da4a76df",
+      "bytes": 93
+    },
+    {
+      "path": "src/geocraft/__main__.py",
+      "sha256": "8fc0b66e9cf121c110372d02ab6d3b757b3be930927b0485dd3e0740467fdff9",
+      "bytes": 7553
+    },
+    {
+      "path": "src/geocraft/catalog.py",
+      "sha256": "84866ffcba2aafbed951f58d7331e79f47ae4591db1e4c44a2373e9c3d8b1497",
+      "bytes": 15606
+    },
+    {
+      "path": "src/geocraft/demo.py",
+      "sha256": "b290b79f20ba83d87dc03dc8deb7a34d17960d0256b4b61fc67f425530c73357",
+      "bytes": 2823
+    },
+    {
+      "path": "src/geocraft/downloads.py",
+      "sha256": "cb9362efb6419e5101c68a2c87d87ae2bebfaeeb3314e03563599d1a213a378d",
+      "bytes": 19568
+    },
+    {
+      "path": "src/geocraft/jobs.py",
+      "sha256": "dd58e682e981483b2490fce74dc59fea527676b8141486fb2ff88df25edd4f7e",
+      "bytes": 7292
+    },
+    {
+      "path": "src/geocraft/minecraft.py",
+      "sha256": "ea6898968fe95bd3fb74c2806d284ebae7dae706def6b58fad3ef061facc23ce",
+      "bytes": 15812
+    },
+    {
+      "path": "src/geocraft/models.py",
+      "sha256": "fcd1b2b826bea311cc270795ad39452341324cfe0a73cafa6dcbfed5c88b7426",
+      "bytes": 3146
+    },
+    {
+      "path": "src/geocraft/processing.py",
+      "sha256": "2f0e7198f28e2952f24022d51f74694a61dc4eb7ae328d834c70c95ff931e997",
+      "bytes": 51507
+    },
+    {
+      "path": "src/geocraft/server.py",
+      "sha256": "a530281134b333aa7f01feaa438765278a3e3b299df2706b6f1779a550ac721a",
+      "bytes": 14039
+    },
+    {
+      "path": "src/geocraft/store.py",
+      "sha256": "665252fe5819eec8081e5e09f6491fb845f667f29c6fe35031a4aaa2598849e0",
+      "bytes": 3169
+    },
+    {
+      "path": "src/geocraft/web/app.js",
+      "sha256": "dba49953030bc2386ba19175c7db6d0728fb18016f2ab41f79c61df9fe7ab038",
+      "bytes": 32154
+    },
+    {
+      "path": "src/geocraft/web/index.html",
+      "sha256": "d524b99bb5aac502fbdf4668af668670ff534785287e4231247ba4e690e7af90",
+      "bytes": 19100
+    },
+    {
+      "path": "src/geocraft/web/styles.css",
+      "sha256": "9dda574a838535ea46ed0fcec346320908de92ff198620912f874e9637526176",
+      "bytes": 25477
+    },
+    {
+      "path": "tests/test_catalog.py",
+      "sha256": "283e77a84c9ecce78168ffdf1b9dc956f33a41d34ef189323644c382168e2a2c",
+      "bytes": 3132
+    },
+    {
+      "path": "tests/test_downloads.py",
+      "sha256": "e76f3fd549b603a76f605548f763914f15540bafe362570e4bf66db5333ba7ea",
+      "bytes": 4697
+    },
+    {
+      "path": "tests/test_launcher.py",
+      "sha256": "9efeb699fa44a6ecd096c4a7a302fe802a6209083e71260c7fd05a212f73aeb7",
+      "bytes": 2792
+    },
+    {
+      "path": "tests/test_minecraft.py",
+      "sha256": "ae2f16a8607f303eb0e63731c2a5ffb6a1c1fd3260ec3f4f58e8235e436e316e",
+      "bytes": 3733
+    },
+    {
+      "path": "tests/test_processing.py",
+      "sha256": "17e94ca73a9f1ec6a32e17511104a5621e3a3657569f3ee4e0f00c2a827937ca",
+      "bytes": 6086
+    },
+    {
+      "path": "tests/test_server.py",
+      "sha256": "36a6bfdfbe946a5a0ec9f8192743bbd1f62bfd3a9a16e73598e530b0ae1f56ab",
+      "bytes": 15732
+    }
+  ]
+}
