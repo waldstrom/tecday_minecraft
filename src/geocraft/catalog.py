@@ -20,7 +20,7 @@ import requests
 
 STAC_BASE = "https://data.geo.admin.ch/api/stac/v1"
 SEARCH_URL = "https://api3.geo.admin.ch/rest/services/api/SearchServer"
-USER_AGENT = "GeoCraft-Studio/1.0 (local educational geodata-to-Minecraft application)"
+USER_AGENT = "GeoCraft-Studio/1.1 (local Swiss geodata classroom application)"
 TIMEOUT = (12, 45)
 MAX_ITEMS = 6000
 MAX_ASSETS = 256
@@ -31,12 +31,44 @@ SOURCES = {
     "dem": "https://www.swisstopo.admin.ch/de/hoehenmodell-swissalti3d",
     "buildings": "https://www.swisstopo.admin.ch/de/landschaftmodell-swissbuildings3d-3-0-beta",
     "tlm": "https://www.swisstopo.admin.ch/de/landschaftsmodell-swisstlm3d",
+    "orthophoto": "https://www.swisstopo.admin.ch/en/orthoimage-swissimage-10",
+    "surface": "https://www.swisstopo.admin.ch/en/height-model-swisssurface3d-raster",
+    "bathymetry": "https://www.swisstopo.admin.ch/en/height-model-swissbathy3d",
+    "vegetation": "https://www.envidat.ch/metadata/vegetation-height-model-nfi",
+    "forest_mix": "https://www.envidat.ch/metadata/forest-type-nfi",
+    "habitat": "https://www.envidat.ch/metadata/the-habitat-map-of-switzerland-v1_2-2025",
+    "license": "https://www.swisstopo.admin.ch/en/terms-of-use-free-geodata-and-geoservices",
 }
 COLLECTIONS = {
     "dem": "ch.swisstopo.swissalti3d",
     "buildings": "ch.swisstopo.swissbuildings3d_3_0",
     "tlm": "ch.swisstopo.swisstlm3d",
+    "orthophoto": "ch.swisstopo.swissimage-dop10",
+    "surface": "ch.swisstopo.swisssurface3d-raster",
+    "bathymetry": "ch.swisstopo.swissbathy3d",
+    "vegetation": "ch.bafu.landesforstinventar-vegetationshoehenmodell",
+    "forest_mix": "ch.bafu.landesforstinventar-waldmischungsgrad",
+    "habitat": "ch.bafu.lebensraumkarte-schweiz",
 }
+DATASET_NAMES = {
+    "dem": "swissALTI3D", "orthophoto": "SWISSIMAGE", "buildings": "swissBUILDINGS3D",
+    "tlm": "swissTLM3D", "surface": "swissSURFACE3D Raster", "bathymetry": "swissBATHY3D",
+    "vegetation": "LFI-Vegetationshöhenmodell",
+    "forest_mix": "LFI-Waldmischungsgrad",
+    "habitat": "Lebensraumkarte Schweiz",
+}
+IMAGERY_NOTE = (
+    "SWISSIMAGE verwendet pro Kachel das neueste verfügbare Bildjahr. Das Mosaik wird "
+    "regional erneuert und kann Frühlings- oder Sommeraufnahmen verschiedener Jahre enthalten. "
+    "Ein Sommerdatum ist aus dem STAC-Bildjahr nicht nachweisbar; das Publikationsdatum ist "
+    "kein Aufnahmedatum. Das Bildjahr gilt für mindestens 70 % der jeweiligen Kachel, nicht "
+    "für jeden Bildpunkt. Seeflächen können ergänzende RapidEye-Bilder von 2016–2018 enthalten. "
+    "Standard-Minecraft-Blöcke nähern die Luftbildfarben mit ihrer Palette an."
+)
+IMAGE_ATTRIBUTION = (
+    "Quelle: Bundesamt für Landestopografie swisstopo. "
+    "Includes material © (2016-2018) Planet. All rights reserved"
+)
 
 
 class CatalogError(RuntimeError):
@@ -174,7 +206,8 @@ def search_place(query: str) -> list[dict]:
 
 def _fetch_items(collection: str, bbox: list[float]) -> list[dict]:
     url = f"{STAC_BASE}/collections/{quote(collection, safe='')}/items"
-    params = {"bbox": ",".join(f"{v:.8f}" for v in bbox), "limit": 100}
+    params = {"bbox": ",".join(f"{v:.8f}" for v in bbox), "limit": 100,
+              "sortby": "-properties.datetime"}
     items: list[dict] = []
     seen_urls: set[str] = set()
     while url:
@@ -212,6 +245,9 @@ def _tile_key(item: dict, dataset: str) -> str:
     if dataset == "tlm":
         return "national"
     identity = str(item.get("id", ""))
+    if dataset == "bathymetry":
+        # This product is distributed per lake, not on the kilometre tile grid.
+        return identity
     match = re.search(r"_(\d{4}-\d{2,4})(?:_|$)", identity)
     if match:
         return match.group(1)
@@ -222,6 +258,8 @@ def _tile_key(item: dict, dataset: str) -> str:
 
 
 def _asset_candidates(item: dict, dataset: str, resolution: float) -> list[tuple]:
+    if dataset == "buildings" and item.get("properties", {}).get("geoadmin:variant") == "fullcoverage":
+        return []
     candidates = []
     for key, source in item.get("assets", {}).items():
         href = str(source.get("href", ""))
@@ -230,16 +268,33 @@ def _asset_candidates(item: dict, dataset: str, resolution: float) -> list[tuple
             continue
         if "_21781" in name or "_4326" in name:
             continue
-        if dataset == "dem":
+        if dataset in ("dem", "orthophoto", "surface", "bathymetry"):
+            if dataset == "bathymetry" and name.endswith(".esriasciigrid.zip"):
+                # Official lake grids may be offered only as ESRI ASCII grids.
+                try:
+                    validate_official_url(href)
+                except CatalogError:
+                    continue
+                candidates.append((1.0, str(key), source, "ESRI ASCII Grid ZIP"))
+                continue
             if not name.endswith((".tif", ".tiff")):
                 continue
             gsd = source.get("gsd")
             if gsd is None:
-                match = re.search(r"_(0\.5|2(?:\.0)?)_2056", name)
-                gsd = float(match.group(1)) if match else 2.0
+                match = re.search(r"_(\d+(?:\.\d+)?)_2056(?:_|\.|$)", name)
+                gsd = float(match.group(1)) if match else None
             # 2 m is enough when output cells are >=2 m; fine data for smaller cells.
-            target = 0.5 if resolution < 2 else 2.0
-            score = abs(float(gsd) - target)
+            target = (0.1 if dataset == "orthophoto" else 0.5) if resolution < 2 else 2.0
+            if dataset == "surface":
+                target = 0.5
+            try:
+                if gsd is not None and (not math.isfinite(float(gsd)) or float(gsd) <= 0):
+                    continue
+                score = abs(float(gsd) - target) if gsd is not None else 10.0
+            except (TypeError, ValueError):
+                continue
+            if dataset == "bathymetry":
+                score = 0.0  # Prefer GeoTIFF, when offered, over an ASCII ZIP.
             fmt = "GeoTIFF"
         elif dataset == "buildings":
             # FileGDB provides the actual 3D building geometry in the current 3.0 product.
@@ -265,9 +320,26 @@ def _asset_candidates(item: dict, dataset: str, resolution: float) -> list[tuple
     return sorted(candidates, key=lambda c: (c[0], c[1]))
 
 
-def _select_assets(items: list[dict], dataset: str, resolution: float) -> list[dict]:
+def _orthophoto_year(item: dict) -> int | None:
+    """Extract the image year, never the catalog publication/update year.
+
+    SWISSIMAGE's January 1 STAC timestamp is a year label, not an exact flight
+    date. The provider's tile ID is the most explicit source of that year.
+    """
+    match = re.search(r"swissimage-dop10_(\d{4})(?:_|$)", str(item.get("id", "")))
+    if not match:
+        match = re.match(r"(\d{4})-", str(item.get("properties", {}).get("datetime") or ""))
+    return int(match.group(1)) if match else None
+
+
+def _select_assets(items: list[dict], dataset: str, resolution: float,
+                   orthophoto_year: int | None = None) -> list[dict]:
     latest: dict[str, tuple[dict, tuple]] = {}
     for item in items:
+        if dataset == "orthophoto" and orthophoto_year is not None:
+            year = _orthophoto_year(item)
+            if year is None or year > orthophoto_year:
+                continue
         candidates = _asset_candidates(item, dataset, resolution)
         if not candidates:
             continue
@@ -277,6 +349,9 @@ def _select_assets(items: list[dict], dataset: str, resolution: float) -> list[d
     assets = []
     for tile, (item, (_, key, source, fmt)) in sorted(latest.items()):
         url = source["href"]
+        validate_official_url(url)
+        properties = item.get("properties", {})
+        image_year = _orthophoto_year(item) if dataset == "orthophoto" else None
         size = source.get("file:size", source.get("size"))
         if not isinstance(size, int) or size < 0:
             size = None
@@ -287,19 +362,30 @@ def _select_assets(items: list[dict], dataset: str, resolution: float) -> list[d
             "size_bytes": size, "format": fmt,
             "collection": str(item.get("collection", COLLECTIONS[dataset])),
             "item_id": str(item.get("id", "")), "datetime": _date(item),
+            "acquisition_year": image_year,
+            "acquisition_datetime": None,
+            "publication_datetime": source.get("created") or properties.get("created"),
+            "metadata_updated_at": source.get("updated") or properties.get("updated"),
+            "date_kind": "acquisition_year" if dataset == "orthophoto" else "dataset_reference_date",
+            "acquisition_date_precision": "year" if image_year is not None else "unknown",
+            "season_verified": False,
             "checksum_sha256": _checksum(source.get("file:checksum")),
             "bbox_wgs84": item.get("bbox"), "tile": tile,
-            "scope": "national" if dataset == "tlm" else "tile",
+            "scope": "national" if dataset == "tlm" else "lake" if dataset == "bathymetry" else "tile",
             "requires_confirmation": dataset == "tlm",
             "provider": "Bundesamt für Landestopografie swisstopo",
-            "attribution": "Quelle: Bundesamt für Landestopografie swisstopo",
-            "license_url": SOURCES["terms"], "source_url": SOURCES[dataset],
+            "attribution": IMAGE_ATTRIBUTION if dataset == "orthophoto" else "Quelle: Bundesamt für Landestopografie swisstopo",
+            "license_url": SOURCES["license"], "source_url": SOURCES[dataset],
             "gsd": source.get("gsd"),
+            "epsg": source.get("proj:epsg") or properties.get("proj:epsg"),
+            "proj:epsg": source.get("proj:epsg") or properties.get("proj:epsg"),
         })
     return assets
 
 
 def _enrich_size(asset: dict) -> dict:
+    if asset.get("download_mode") in ("cog_window", "feature_window"):
+        return asset  # The national source size is not the AOI download size.
     if asset["size_bytes"] is not None:
         return asset
     try:
@@ -313,20 +399,53 @@ def _enrich_size(asset: dict) -> dict:
     return asset
 
 
-def build_download_plan(bbox_lv95, datasets: list[str], resolution: float = 2) -> dict:
+def build_download_plan(bbox_lv95, datasets: list[str], resolution: float = 2,
+                        orthophoto_year: int | None = None) -> dict:
     bounds = validate_bbox(bbox_lv95)
     wgs84 = lv95_to_wgs84_bbox(bounds)
     if not math.isfinite(float(resolution)) or not 0.5 <= float(resolution) <= 20:
         raise CatalogError("Die Auflösung muss zwischen 0,5 und 20 m liegen.")
+    if orthophoto_year is not None and (isinstance(orthophoto_year, bool)
+            or not isinstance(orthophoto_year, int)
+            or not 1900 <= orthophoto_year <= datetime.now(timezone.utc).year):
+        raise CatalogError("Das gewünschte Bildjahr muss zwischen 1900 und dem aktuellen Jahr liegen.")
     selected = list(dict.fromkeys(datasets))
     if not selected or any(v not in COLLECTIONS for v in selected):
-        raise CatalogError("Bitte gültige Datensätze wählen: dem, buildings oder tlm.")
+        raise CatalogError("Bitte gültige Datensätze wählen: " + ", ".join(COLLECTIONS) + ".")
     assets = []
     warnings = []
+    dataset_status = {}
     for dataset in selected:
-        found = _select_assets(_fetch_items(COLLECTIONS[dataset], wgs84), dataset, float(resolution))
+        try:
+            if dataset in ("vegetation", "forest_mix"):
+                from .vegetation import discover_vegetation_asset, discover_forest_mix_asset
+                try:
+                    discover = discover_vegetation_asset if dataset == "vegetation" else discover_forest_mix_asset
+                    found = [discover(bounds, float(resolution))]
+                except (ValueError, KeyError) as exc:
+                    raise CatalogError(str(exc)) from exc
+            elif dataset == "habitat":
+                from .habitat import discover_habitat_asset
+                try:
+                    found = [discover_habitat_asset(bounds, float(resolution))]
+                except (ValueError, KeyError) as exc:
+                    raise CatalogError(str(exc)) from exc
+            else:
+                found = _select_assets(_fetch_items(COLLECTIONS[dataset], wgs84), dataset,
+                                       float(resolution), orthophoto_year=orthophoto_year)
+        except (CatalogError, requests.RequestException) as exc:
+            if dataset == "dem":
+                raise CatalogError(f"Geländemodell swissALTI3D konnte nicht abgefragt werden: {exc}") from exc
+            message = f"{DATASET_NAMES[dataset]} ist derzeit nicht verfügbar: {exc}"
+            warnings.append(message + " Andere Datenquellen bleiben nutzbar.")
+            dataset_status[dataset] = {"status": "unavailable", "asset_count": 0, "error": str(exc)}
+            continue
+        dataset_status[dataset] = {"status": "available" if found else "empty", "asset_count": len(found)}
         if not found:
-            warnings.append(f"Für {dataset} wurden im gewählten Gebiet keine unterstützten Daten gefunden.")
+            suffix = f" bis zum Bildjahr {orthophoto_year}" if dataset == "orthophoto" and orthophoto_year else ""
+            warnings.append(f"Für {DATASET_NAMES[dataset]} wurden im gewählten Gebiet{suffix} keine unterstützten Daten gefunden.")
+            if dataset == "dem":
+                warnings.append("Ohne Geländemodell ist kein realer Weltexport möglich. Bitte ein lokales DEM hinzufügen oder das Gebiet ändern.")
         assets.extend(found)
     if len(assets) > MAX_ASSETS:
         raise CatalogError(f"Der Ausschnitt benötigt {len(assets)} Dateien. Bitte ein kleineres Gebiet wählen.")
@@ -339,11 +458,26 @@ def build_download_plan(bbox_lv95, datasets: list[str], resolution: float = 2) -
     if "buildings" in selected:
         warnings.append("Gebäude werden aus swissBUILDINGS3D 3.0 als FileGDB geladen. "
                         "Die ursprüngliche DWG-Datei wird dafür nicht benötigt.")
-    unknown = sum(a["size_bytes"] is None for a in assets)
+    if "orthophoto" in selected:
+        warnings.append(IMAGERY_NOTE)
+        if orthophoto_year is not None:
+            warnings.append(f"Bildjahr bis {orthophoto_year}: Pro Kachel wird das jüngste verfügbare Jahr bis zu dieser Grenze verwendet; ältere Kacheln sind möglich.")
+    if "surface" in selected:
+        warnings.append("swissSURFACE3D Raster enthält auch Gebäude und Vegetation. Es ergänzt das Geländemodell; Höhenunterschiede können durch verschiedene Erfassungsjahre entstehen.")
+    if "vegetation" in selected:
+        warnings.append("LFI-Vegetationshöhen sind Höhen über Grund, kein Geländemodell. Nur der Gebietsausschnitt des nationalen COG wird per HTTP-Bereichsabruf gespeichert. Das Mosaik enthält Aufnahmen verschiedener Jahre; ODbL/DbCL und LFI-Quellenangabe beachten.")
+    if "bathymetry" in selected:
+        warnings.append("swissBATHY3D ist eine optionale Ergänzung für ausgewählte Seen. Die Dateien können den ganzen See abdecken und beschreiben den Seegrund, nicht den Wasserspiegel.")
+    unknown = sum(a["size_bytes"] is None and a.get("download_mode") not in ("cog_window", "feature_window")
+                  for a in assets)
     if unknown:
         warnings.append(f"Für {unknown} Datei(en) liefert der Server keine Downloadgröße.")
     return {"assets": assets, "warnings": warnings,
             "known_size_bytes": sum(a["size_bytes"] or 0 for a in assets),
             "unknown_size_count": unknown, "bbox_lv95": bounds, "bbox_wgs84": wgs84,
             "created_at": datetime.now(timezone.utc).isoformat(), "stac_api": STAC_BASE,
-            "datasets": selected, "attribution": "Quelle: Bundesamt für Landestopografie swisstopo"}
+            "datasets": selected, "dataset_status": dataset_status,
+            "orthophoto_year": orthophoto_year,
+            "imagery_note": IMAGERY_NOTE if "orthophoto" in selected else None,
+            "acquisition_years": sorted({a["acquisition_year"] for a in assets if a["acquisition_year"] is not None}),
+            "attribution": IMAGE_ATTRIBUTION if "orthophoto" in selected else "Quelle: Bundesamt für Landestopografie swisstopo"}

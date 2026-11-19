@@ -110,6 +110,68 @@ def test_dashboard_status_and_project_persistence(client):
     assert restarted.get("projects", project["id"])["bbox_lv95"] == project["bbox_lv95"]
 
 
+def test_new_projects_have_imagery_defaults_and_optional_raster_paths(client):
+    project = client.post("/api/projects", json={"name": "Luftbildwelt"}).json()
+    assert project["datasets"] == ["dem", "orthophoto", "buildings", "vegetation", "forest_mix", "habitat"]
+    assert project["export_formats"] == ["bedrock", "java"]
+    assert project["color_mode"] == "orthophoto"
+    assert project["material_palette"] == "balanced"
+    assert project["color_roofs"] is True
+    assert project["orthophoto_year"] is None
+    assert all(key in project["paths"] for key in ("orthophoto", "surface", "bathymetry"))
+
+
+def test_legacy_project_upgrade_preserves_existing_appearance(tmp_path):
+    root = tmp_path / "workspace"
+    old_store = Store(root)
+    project = old_store.create_project(ProjectSettings(name="Legacy").model_dump())
+    for field in ("color_mode", "material_palette", "color_roofs", "orthophoto_year"):
+        project.pop(field)
+    for category in ("orthophoto", "surface", "bathymetry"):
+        project["paths"].pop(category)
+    old_store.put("projects", project)
+    upgraded = Store(root).get("projects", project["id"])
+    assert upgraded["color_mode"] == "semantic"
+    assert upgraded["color_roofs"] is False
+    assert upgraded["paths"]["orthophoto"] == []
+    with TestClient(create_app(root), base_url=BASE_URL) as client:
+        response = client.patch(f"/api/projects/{project['id']}", json={"name": "Still editable"})
+        assert response.status_code == 200
+        assert response.json()["color_mode"] == "semantic"
+
+
+def test_imagery_year_replans_and_is_passed_to_catalog(client, monkeypatch):
+    project = create_project(client, datasets=["dem", "orthophoto"])
+    project["plan"] = {"assets": []}
+    client.app.state.store.put("projects", project)
+    response = client.patch(f"/api/projects/{project['id']}", json={"orthophoto_year": 2023})
+    assert response.status_code == 200
+    assert response.json()["plan"] is None
+    seen = {}
+    def plan(bbox, datasets, resolution, **kwargs):
+        seen.update(kwargs)
+        return {"assets": [], "warnings": []}
+    monkeypatch.setattr("geocraft.catalog.build_download_plan", plan)
+    assert client.post(f"/api/projects/{project['id']}/plan").status_code == 200
+    assert seen == {"orthophoto_year": 2023}
+
+
+def test_map_endpoint_distinguishes_input_and_service_errors(client, monkeypatch):
+    def invalid(*args):
+        raise ValueError("Ungültige Koordinaten")
+    monkeypatch.setattr("geocraft.maps.map_preview", invalid)
+    assert client.get("/api/map/preview", params={"bbox": "invalid"}).status_code == 422
+    def unavailable(*args):
+        raise RuntimeError("WMS unavailable")
+    monkeypatch.setattr("geocraft.maps.map_preview", unavailable)
+    assert client.get("/api/map/preview", params={"bbox": "invalid"}).status_code == 502
+    monkeypatch.setattr("geocraft.maps.map_preview", lambda *args: PNG)
+    success = client.get("/api/map/preview", params={"bbox": "2630000,1267000,2630256,1267256"})
+    assert success.status_code == 200
+    assert success.headers["content-type"] == "image/png"
+    assert success.headers["x-map-crs"] == "EPSG:2056"
+
+
 @pytest.mark.parametrize("overrides", [
     {"name": "   "},
     {"bbox_lv95": [2631000, 1267000, 2630000, 1267256]},

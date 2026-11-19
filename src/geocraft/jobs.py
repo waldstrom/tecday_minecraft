@@ -88,12 +88,23 @@ class JobManager:
         try:
             if event.is_set():
                 raise RuntimeError("Abgebrochen")
-            if kind in ("download", "run") and assets:
+            workflow_options = project.pop("_workflow_options", {})
+            if kind == "workflow" and not project.get("demo"):
+                from .workflow import workflow_assets
+                plan, assets = workflow_assets(project, workflow_options, progress)
+                fresh = self.store.get("projects", project["id"])
+                fresh.update(plan=plan, updated_at=now())
+                self.store.put("projects", fresh)
+                project = fresh
+                for warning in plan.get("workflow_warnings", []):
+                    progress(4, warning)
+            if kind in ("download", "run", "workflow") and assets:
                 from .downloads import download_assets
-                factor = 0.45 if kind == "run" else 1.0
+                factor = 0.40 if kind == "workflow" else 0.45 if kind == "run" else 1.0
+                download_offset = 5 if kind == "workflow" else 0
                 result = download_assets(
                     assets, data_dir,
-                    lambda p, m: progress(float(p) * factor, m), event.is_set
+                    lambda p, m: progress(download_offset + float(p) * factor, m), event.is_set
                 )
                 fresh = self.store.get("projects", project["id"])
                 for category, paths in result.get("paths", {}).items():
@@ -109,9 +120,17 @@ class JobManager:
                     self._update(job_id, result=_jsonable(result))
             if event.is_set():
                 raise RuntimeError("Abgebrochen")
-            if kind in ("process", "run", "demo"):
+            if kind == "workflow":
+                from .workflow import prepare_semantic_sources
+                semantic_data = prepare_semantic_sources(project, data_dir,
+                    reuse_local=workflow_options.get("reuse_local", True), progress=progress, cancelled=event.is_set)
+                fresh = self.store.get("projects", project["id"])
+                fresh["semantic_data"] = semantic_data
+                self.store.put("projects", fresh)
+                project = fresh
+            if kind in ("process", "run", "demo", "workflow"):
                 from .processing import process_project
-                offset = 45.0 if kind == "run" and assets else 0.0
+                offset = 52.0 if kind == "workflow" else 45.0 if kind == "run" and assets else 0.0
                 scale = (100.0 - offset) / 100.0
                 result = process_project(
                     project, data_dir, output_dir,

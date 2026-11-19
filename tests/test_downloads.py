@@ -116,3 +116,31 @@ def test_cancel_before_network(tmp_path):
         with pytest.raises(DownloadCancelled):
             download_assets([asset(b"x")], tmp_path, cancelled=lambda: True)
     request.assert_not_called()
+
+
+@pytest.mark.parametrize("dataset,name", [
+    ("orthophoto", "swissimage.tif"),
+    ("surface", "swisssurface3d.tif"),
+    ("bathymetry", "swissbathy3d.asc"),
+])
+def test_additional_rasters_are_never_misclassified_as_ground_dem(tmp_path, dataset, name):
+    file = tmp_path / name
+    result = classify_paths([file], dataset)
+    assert result[dataset] == [str(file.resolve())]
+    assert result["dem"] == []
+
+
+def test_incremental_imagery_download_preserves_terrain_provenance(tmp_path):
+    terrain = asset(b"terrain")
+    imagery = {**asset(b"rgb"), "id": "image", "dataset": "orthophoto",
+               "filename": "swissimage.tif", "url": "https://data.geo.admin.ch/swissimage.tif",
+               "acquisition_year": 2025}
+    with patch("geocraft.downloads._request", side_effect=[Response(b"terrain"), Response(b"rgb")]):
+        first = download_assets([terrain], tmp_path)
+        second = download_assets([imagery], tmp_path)
+    manifest = json.loads(Path(second["manifest_path"]).read_text())
+    assert {file["dataset"] for file in manifest["files"]} == {"dem", "orthophoto"}
+    assert manifest["paths"]["dem"] == first["paths"]["dem"]
+    assert len(manifest["paths"]["orthophoto"]) == 1
+    assert second["paths"]["dem"] == []
+    assert second["paths"]["orthophoto"]

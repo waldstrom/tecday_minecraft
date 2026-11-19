@@ -7,7 +7,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 PATH_CATEGORIES = (
-    "dem", "buildings", "tlm", "landcover", "roads", "railways",
+    "dem", "orthophoto", "surface", "bathymetry", "vegetation", "forest_mix", "habitat", "buildings", "tlm", "landcover", "roads", "railways",
     "water", "trees", "structures",
 )
 
@@ -22,9 +22,15 @@ class ProjectSettings(BaseModel):
     base_y: int = Field(default=48, ge=-48, le=200)
     terrain_depth: int = Field(default=10, ge=1, le=64)
     max_height: int = Field(default=319, ge=64, le=319)
-    datasets: list[Literal["dem", "buildings", "tlm"]] = Field(
-        default_factory=lambda: ["dem", "buildings"]
+    datasets: list[Literal["dem", "orthophoto", "buildings", "tlm", "surface", "bathymetry", "vegetation", "forest_mix", "habitat"]] = Field(
+        default_factory=lambda: ["dem", "orthophoto", "buildings", "vegetation", "forest_mix", "habitat"]
     )
+    export_formats: list[Literal["bedrock", "java"]] = Field(default_factory=lambda: ["bedrock", "java"], min_length=1)
+    semantic_sources: list[str] = Field(default_factory=lambda: ["wetlands", "dry_grasslands", "public_transport"], max_length=20)
+    color_mode: Literal["orthophoto", "semantic"] = "orthophoto"
+    material_palette: Literal["balanced", "natural"] = "balanced"
+    color_roofs: bool = True
+    orthophoto_year: int | None = Field(default=None, ge=1900, le=2100)
     demo: bool = False
 
     @field_validator("name")
@@ -56,6 +62,11 @@ class ProjectSettings(BaseModel):
         if self.base_y + 16 >= self.max_height:
             raise ValueError("Oberhalb der Basishöhe müssen mindestens 16 Blöcke frei sein.")
         self.datasets = list(dict.fromkeys(self.datasets))
+        self.export_formats = list(dict.fromkeys(self.export_formats))
+        self.semantic_sources = list(dict.fromkeys(self.semantic_sources))
+        if any(not v or len(v) > 80 or not all(c.isalnum() or c in "_-" for c in v)
+               for v in self.semantic_sources):
+            raise ValueError("Ungültige semantische Datenquelle.")
         return self
 
 
@@ -75,3 +86,8 @@ class PathSettings(BaseModel):
 
 class AssetSelection(BaseModel):
     asset_ids: list[str] = Field(default_factory=list, max_length=200)
+
+
+class WorkflowSettings(AssetSelection):
+    reuse_local: bool = True
+    allow_national_download: bool = False

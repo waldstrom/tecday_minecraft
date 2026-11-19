@@ -1,21 +1,51 @@
-# GeoCraft Studio
+# GeoCraft Studio 1.1
 
-**Schweizer Geodaten herunterladen, verarbeiten und als Minecraft-Java-Welt erkunden.**
+**Ein Gebiet der Schweiz auswählen, echte Geodaten verbinden und als Minecraft-Welt erkunden.**
 
 GeoCraft Studio ist eine lokale Python-Anwendung mit deutschem Browser-Dashboard.
 Sie überträgt die fachlichen Verarbeitungsschritte der bereitgestellten
 FME-Workbench **3DGeodaten2Minecraft.fmw** in eine eigenständige Anwendung:
-swissALTI3D, 3D-Gebäude, Bodenbedeckung, Straßen, Bahn, Gewässer und Bäume
-werden zu einer blockbasierten Landschaft.
+swissALTI3D, SWISSIMAGE, 3D-Gebäude, Bodenbedeckung, Straßen, Bahn, Gewässer
+und Bäume werden zu einer blockbasierten Landschaft. Das Dashboard verbindet
+Gebietsauswahl, Datenkatalog, Luftbildfarben und nachvollziehbare Weltexporte.
+Neue Projekte erzeugen standardmäßig **Bedrock `.mcworld` und Java-Welt-ZIP**.
+Der Bedrock-Export ist auch für den Import in Minecraft Education vorgesehen.
 
 Die Anwendung benötigt keine FME-Installation, keinen OpenAI-API-Schlüssel,
 keinen Node-Build und keinen laufenden Minecraft-Server.
 
-![Topografische Ausgabe des realen Möhlin-Testlaufs](docs/images/mohlin-output.png)
+![Räumliche Vorschau aus realen Geodaten bei Möhlin](docs/images/mohlin-swissimage-isometric.png)
 
-Beispielausgabe: 256 × 256 Meter bei Möhlin aus echtem Höhenmodell und
-3D-Gebäuden. Dieser Test enthält keine TLM-Bodenbedeckung; die grüne
-Grundfarbe ist deshalb das Standardmaterial.
+Reale Beispielausgabe: 256 × 256 Meter bei Möhlin, mit SWISSIMAGE 2024,
+swissALTI3D und swissBUILDINGS3D. Die räumliche Ansicht visualisiert die
+exportierten oberen Blockmaterialien als vereinfachte Säulen. Sie ist kein
+Screenshot aus Minecraft. Luftbild- und Materialansicht stehen zusätzlich bereit.
+
+## Neu in 1.1
+
+- Lokale WebGIS-Oberfläche mit Schweizer Hintergrundkarten, verschiebbarer Karte,
+  Zoom, zeichnbarem Rechteck, verschiebbarem Gebiet und überlagerten Quelldaten.
+- Ein automatischer Ablauf von der Gebietsauswahl über Datenprüfung und Download
+  bis zu beiden Weltexporten. Vorhandene lokale Dateien werden wiederverwendet.
+- Durchsuchbarer Katalog mit **32 Quellen und Themen**: **neun automatische
+  Datenprodukte**, **drei zusätzliche Vektorabfragen** sowie Karten und Recherchelinks.
+- SWISSIMAGE-Farben für Geländeoberflächen und optional Dächer, mit einer
+  wahrnehmungsbasierten Auswahl geeigneter Minecraft-Materialien.
+- Echte Vegetationshöhen aus dem **LFI-Vegetationshöhenmodell**, ergänzt durch den
+  **LFI-Waldmischungsgrad** und **WSL-Lebensraumklassen v1.2**.
+- **114 geprüfte TLM-Objektcodes in 16 Ebenen** mit unterschiedlichen Regeln für
+  Wälder, Reben, Obstgärten, Stein, Geröll, Moorboden, Parkplätze, Straßen,
+  Bahnareale, Brücken, Dämme und weitere Bauwerke.
+- Funktionsflächen wie Wasser, Eis, Straßen, Bahn und Bauwerke behalten
+  ihre Materialien. Das Luftbild übermalt diese Funktionen nicht.
+- Anzeige der verfügbaren Aufnahmejahre und wählbare Obergrenze für das Bildjahr.
+  Der neueste verfügbare Stand kann von Kachel zu Kachel unterschiedlich sein.
+- Luftbild-, Material- und räumliche Ergebnisvorschauen sowie erweiterte
+  Metadaten zu Abdeckung, Farbzuordnung und Quellen.
+
+Bestehende Projekte behalten beim Update zunächst ihren bisherigen
+semantischen Farbstil. Neue Projekte sind auf Luftbildfarben voreingestellt.
+Die Quellenrollen bleiben sichtbar: Ein Recherchelink allein verändert keine Welt.
 
 ## Schnellstart unter Windows
 
@@ -28,8 +58,8 @@ Grundfarbe ist deshalb das Standardmaterial.
    Conda-Umgebung ein und prüft die GIS-Abhängigkeiten.
 4. **Start_Dashboard.bat** doppelklicken. Der lokale Dienst startet und öffnet
    das Dashboard im Standardbrowser, normalerweise unter **http://127.0.0.1:8765**.
-5. Im Dashboard zuerst **Offline-Demo starten** ausprobieren oder einen Ort
-   suchen, ein Gebiet auswählen und echte Geodaten laden.
+5. Im Dashboard **Offline-Demo ausprobieren** wählen oder einen Ort suchen,
+   ein Gebiet zeichnen und **Daten laden & beide Welten erzeugen** starten.
 
 Das Konsolenfenster bleibt während des Betriebs offen. **Stop_Dashboard.bat**
 oder Strg+C im Dienstfenster beendet den Dienst. Ein erneuter Start öffnet einen
@@ -45,32 +75,107 @@ Details und manuelle Alternativen: [Windows-Installation](docs/INSTALL_WINDOWS.m
 
 Ort oder Adresse suchen, Treffer übernehmen und Kantenlänge wählen.
 Die LV95-Koordinaten des Mittelpunkts können auch direkt eingegeben werden.
-Die Gebietsansicht ist ausdrücklich ein Schema, keine Hintergrundkarte.
+Die Hintergrundkarte verwendet den offiziellen WMS-Dienst von geo.admin.ch.
+Mit **Karte** navigieren, mit **Gebiet zeichnen** ein Rechteck aufziehen und mit
+**Gebiet verschieben** den Ausschnitt versetzen. Luftbild, Landeskarte, Relief
+und Themenkarten helfen bei der Auswahl. Vorhandene lokale Raster und Vektoren
+lassen sich als Kartenebenen prüfen; die Datenauskunft beschreibt die Quelle.
+Bei nicht erreichbarem Kartendienst bleiben Koordinateneingabe und Offline-Demo
+verfügbar; die Oberfläche zeigt den Ausfall ausdrücklich an.
 
 Für den ersten echten Lauf eignen sich **256 oder 512 Meter Kantenlänge**
 bei **2 Metern pro Block**. Mit 1 Meter pro Block wird feiner voxelisiert.
 Die Obergrenze beträgt 1024 × 1024 horizontale Blockspalten.
 
-### 2. Daten auswählen und herunterladen
+### 2. Daten verbinden und automatisch verarbeiten
 
-**Verfügbare Daten finden** erstellt einen nachvollziehbaren Downloadplan.
-Er enthält konkrete Quelldateien, Formate und bekannte Dateigrößen.
+Das empfohlene Vorgehen ist **Daten laden & beide Welten erzeugen**. Der Auftrag
+prüft vorhandene Eingaben, sucht fehlende ausgewählte Daten, lädt passende
+Ausschnitte, speichert Zusatzvektoren und erzeugt die gewählten Welten.
+**Verfügbare Daten finden** und **Auswahl laden** stehen zusätzlich für einen
+manuell prüfbaren Downloadplan zur Verfügung.
+
+Eine bereits vorhandene TLM-Datei unter **swissTLM3D schon vorhanden?** mit
+**Datei verknüpfen** referenzieren. GeoPackage und vollständiger FileGDB-Ordner
+bleiben an ihrem Speicherort und können für mehrere Ausschnitte verwendet werden.
 
 | Datensatz | Automatischer Datenweg | Umfang |
 | --- | --- | --- |
 | swissALTI3D | GeoTIFF in LV95, 2 m oder 0,5 m Ausgangsauflösung | Benötigte Kacheln, aktuellste verfügbare Version je Kachel |
+| SWISSIMAGE | RGB-/RGBN-GeoTIFF, passend zur Blockgröße | Jüngstes verfügbares Aufnahmejahr je Kachel, optional bis zum gewählten Jahr |
 | swissBUILDINGS3D 3.0 Beta | File-Geodatabase als ZIP | Benötigte Gebäudekacheln mit echten 3D-Flächen |
 | swissTLM3D | GeoPackage als ZIP | Landesweiter Datensatz; explizit auswählbar |
+| swissSURFACE3D Raster | Oberflächenmodell als GeoTIFF | Optional: plausible Waldhöhen aus der Differenz zum Geländemodell |
+| swissBATHY3D | GeoTIFF oder ESRI-ASCII-Grid-ZIP | Optional: Seegrundhöhen in Lücken des DEM, nur in abgedeckten Seen |
+| Vegetationshöhenmodell LFI | Ausschnitt des nationalen 1-m-COG-Mosaiks | Reale Vegetationshöhe über Grund; bevorzugte Höhenquelle für Bäume |
+| Waldmischungsgrad LFI | Ausschnitt eines 10-m-Klassifikationsrasters | Über mindestens etwa 30 m gemittelte Laub-/Nadelbaumwahrscheinlichkeit |
+| Lebensraumkarte Schweiz v1.2 | Begrenzte Vektorabfrage, lokales Klassenraster und GeoJSON | Kartierte Lebensraumtypen für Grasland, Äcker, Reben, Wälder und weitere Flächen |
 
 Eine räumliche STAC-Suche schneidet die Quelldateien nicht serverseitig zu.
 Das Zuschneiden erfolgt bei der Verarbeitung. Insbesondere swissTLM3D kann
-mehrere Gigabyte benötigen. Landesweite beziehungsweise große Assets werden
-**nicht automatisch vorausgewählt**.
+mehrere Gigabyte benötigen. Das nationale swissTLM3D-Archiv wird im manuellen Plan
+**nicht automatisch vorausgewählt**. Der automatische Ablauf lädt es nur, wenn die
+Option für den nationalen TLM-Download ausdrücklich aktiviert wurde.
+
+Bei LFI-Höhen und Waldmischungsgrad werden nur Rasterfenster per HTTP-Bereichsabruf
+geladen. Die Größe dieser Ausschnitte steht nach dem Zuschnitt fest; die Anwendung
+lädt dafür keine vollständigen nationalen Rasterdateien.
+
+Zusätzlich werden **BAFU-Flachmoore**, **BAFU-Trockenwiesen/-weiden** und
+**BAV-ÖV-Haltestellen** für das Gebiet abgefragt. Sie beeinflussen tatsächlich die
+Bodenmaterialien beziehungsweise setzen kleine Orientierungselemente. Die drei
+Abfragen und die Lebensraumkarte sind auf **200 Objekte je Quelle** und höchstens
+**4096 m Kantenlänge** begrenzt. Erreichte Limits und Abdeckungslücken werden
+ausgewiesen; fehlende Klassen bleiben NoData und lassen andere Quellen wirken.
 
 Downloads nutzen eine temporäre Teildatei, Fortschrittsmeldungen, begrenzte
 Wiederholungen und Fortsetzung, soweit der Server Range-Anfragen unterstützt.
 Vor Übernahme werden Größe und vorhandene SHA256-Prüfsumme geprüft.
 ZIP-Archive werden in einem separaten Zwischenordner entpackt.
+
+Der Katalog enthält außerdem Kartenvergleiche mit Gemeindegrenzen,
+geografischen Namen, Wanderwegen, Schutzinventaren, Arealstatistik und Geologie.
+Weitere offizielle Datenportale
+sind verlinkt. Jede Karte zeigt ihre Rolle: **Weltexport**, **Kartenvergleich**,
+**Datenrecherche** oder **lokaler Import**. Eine Referenzkarte wird nicht
+automatisch in Blöcke umgewandelt. Mehrere TLM-Themen nutzen dasselbe Archiv
+und lösen keinen mehrfachen Landesdownload aus.
+
+Quellen, Verknüpfungen und Einschränkungen: [Schweizer Datenkatalog](docs/SWISS_DATA_SOURCES.md).
+Der Abgleich mit der öffentlich genannten Quellenliste von Manifold Blocks steht
+in [MANIFOLD_SOURCES.md](docs/MANIFOLD_SOURCES.md).
+
+### Luftbildfarben richtig verstehen
+
+Im Farbstil **Luftbild** wird jede Ausgabezelle auf dem gleichen LV95-Raster
+wie das Gelände aus den RGB-Bändern belegt. Die passende Vollblockfarbe wird
+im CIELAB-Farbraum gesucht. **Ausgewogen** bietet eine größere Auswahl aus
+Naturmaterialien, Beton, Terrakotta und Wolle; **Natürlich** begrenzt die Auswahl
+auf eine natürliche Materialwirkung. Es wird kein Resource-Pack benötigt.
+
+Vanilla-Minecraft erlaubt keine frei einstellbare RGB-Farbe für jeden Block.
+Die Materialwahl ist daher eine nachvollziehbare Annäherung. Texturen,
+Beleuchtung und Spielversion beeinflussen den Eindruck im Spiel zusätzlich.
+Wasser, Eis, Wege, Bahn und andere Funktionsflächen behalten Vorrang vor dem
+Farbabgleich. Dachfarben sind separat ein- und ausschaltbar.
+
+SWISSIMAGE ist ein räumliches Mosaik. **Neuester verfügbarer Stand** bedeutet
+nicht überall dasselbe Jahr und garantiert keine Sommeraufnahme. Eine
+Jahresgrenze von etwa 2024 wählt je Kachel das jüngste verfügbare Bild bis 2024.
+Das offiziell angegebene Bildjahr deckt mindestens 70 % einer Kachel ab.
+Publikationsdatum und Aufnahmejahr werden getrennt dokumentiert. Die
+RGBN-Produkte ab Aufnahmejahr 2026 werden mit ihren drei RGB-Bändern gelesen;
+der zusätzliche Nahinfrarotkanal wird nicht als Transparenz interpretiert.
+Fehlende Bilddeckung wird als Warnung und Abdeckungswert ausgegeben; dort
+bleiben semantische Materialien erhalten.
+
+Vegetationsflächen verwenden fachlich passende Boden- und Blattmaterialien.
+LFI-Höhen steuern die Baumhöhe; fehlende Werte können durch ein vorhandenes
+Oberflächenmodell minus DEM oder dokumentierte Standardhöhen ergänzt werden.
+Der Waldmischungsgrad steuert eine räumliche Baumartenmischung und behauptet
+keine Vermessung einzelner Baumarten. Die Lebensraumkarte liefert zusätzliche
+Klassen, etwa Wiesen, Äcker und Reben. Wasser, Bahnareale und andere präzisere
+Funktionsgeometrien bleiben darüber priorisiert.
 
 ### 3. Vorhandene Dateien verwenden
 
@@ -82,6 +187,13 @@ Eine Datei pro Zeile; File-Geodatabases als vollständigen Ordner mit Endung
 Unterstützte Datenwege:
 
 - Höhenmodell: GeoTIFF mit bekanntem Koordinatensystem.
+- Luftbild: georeferenziertes RGB-/RGBA-/RGBN-GeoTIFF; bei lokalen Dateien
+  ohne Aufnahmedatum wird das unbekannte Bildjahr ausdrücklich ausgewiesen.
+- Oberflächenmodell: georeferenziertes Höhenraster für optionale Waldhöhen.
+- Vegetation: LFI-/CHM-Raster mit Höhen **über Grund**, nicht absoluten Meereshöhen.
+- Waldmischung: LFI-Raster mit Laubbaum-Wahrscheinlichkeit von 0 bis 100 Prozent.
+- Lebensräume: Klassenraster mit den unterstützten TypoCH-Codes und bekanntem CRS.
+- Bathymetrie: Höhenraster einschließlich ESRI ASCII Grid mit bekanntem CRS.
 - Gebäude: FileGDB, DXF mit Flächen/Meshes und georeferenzierte Vektordaten.
 - TLM: GeoPackage, FileGDB oder die thematischen Shapefiles der FME-Vorlage.
 - Einzellayer: Bodenbedeckung, Straßen, Bahn, Gewässer, Bäume und Bauwerke.
@@ -93,7 +205,9 @@ Die genauen unterstützten Geometrien und Abweichungen stehen im
 
 ### 4. Welt erstellen
 
-**Welt erzeugen** startet die Verarbeitung als Hintergrundauftrag.
+**Daten laden & beide Welten erzeugen** führt Datenbeschaffung und Verarbeitung
+als Hintergrundauftrag aus. **Nur vorhandene Daten verarbeiten** verwendet die
+bereits verknüpften und geladenen Eingaben ohne neue Datenbeschaffung.
 Fortschritt, aktuelle Phase, Protokoll und Fehler erscheinen im Dashboard.
 Aufträge können abgebrochen werden. Nach einem Neustart wird ein zuvor
 laufender Auftrag als unterbrochen markiert.
@@ -103,16 +217,41 @@ Ein fehlgeschlagener neuer Lauf überschreibt keine zuvor erfolgreiche Welt.
 
 Das Ergebnis umfasst:
 
-- einen Minecraft-Java-Weltordner mit **level.dat** und **region/*.mca**;
-- ein ZIP dieses Weltordners;
+- eine Bedrock-Welt mit eigener **level.dat**, **db/** und **.mcworld**-Datei,
+  wenn Bedrock ausgewählt ist;
+- einen Minecraft-Java-Weltordner mit **level.dat** und **region/*.mca**,
+  wenn Java ausgewählt ist;
+- ein ZIP dieses Java-Weltordners, wenn Java ausgewählt ist;
 - eine topografische PNG-Vorschau;
+- eine räumliche Modellvorschau und eine unbeschattete Materialansicht;
+- bei verwendeten Luftbildern die auf das Blockraster resampelte RGB-Ansicht;
 - Metadaten zu Koordinatenabbildung, Eingaben, Einstellungen und Warnungen;
 - Downloadnachweise und Auftragsprotokolle.
 
 ## In Minecraft öffnen
 
-Exportziel ist **Minecraft Java Edition 1.20.4** (DataVersion 3700).
-Bedrock Edition wird nicht unterstützt.
+### Bedrock und Minecraft Education
+
+Standardmäßig steht eine **`.mcworld`-Datei** bereit. Sie enthält eine echte
+Bedrock-Welt mit LevelDB-Daten und richtet sich an **Bedrock ab 1.20.50** sowie
+kompatible Minecraft-Education-Versionen.
+
+1. Die `.mcworld`-Datei im Ergebnisbereich herunterladen.
+2. Unter Windows mit der gewünschten Minecraft-Anwendung öffnen. Für Minecraft
+   Education alternativ **Spielen / Play → Importieren / Import** wählen und
+   diese Datei auswählen.
+3. Die importierte Welt öffnen. Für einen Unterrichtseinsatz zunächst einen
+   kleinen Ausschnitt mit der tatsächlich eingesetzten Schulversion prüfen.
+
+Die [offizielle Education-Anleitung](https://edusupport.minecraft.net/hc/en-us/articles/360047555391-Import-Export-and-Manage-Worlds)
+beschreibt diesen Importweg. Die Exportstruktur wurde automatisiert geprüft und
+die Datenbank unabhängig gelesen; ein Import in eine laufende Minecraft- oder
+Education-Anwendung wurde hier **nicht ausgeführt**.
+
+### Java Edition
+
+Der zusätzliche Java-Export richtet sich an **Minecraft Java Edition 1.20.4**
+(DataVersion 3700).
 
 1. Das erzeugte Welt-ZIP herunterladen und entpacken.
 2. Den Weltordner, in dem direkt **level.dat** liegt, nach
@@ -132,7 +271,7 @@ Die vertikale Abbildung wird in den Ausgabemetadaten festgehalten.
 der zusätzliche Höhenfaktor verändert das Relief gezielt.
 
 Die ursprüngliche FME-Datei verwendete einen alten Höhenbereich bis 255.
-GeoCraft schreibt das moderne Java-Weltformat. Zu hohe Geometrien werden
+GeoCraft schreibt die angegebenen Java- und Bedrock-Weltformate. Zu hohe Geometrien werden
 gemeldet; fehlende Geländedeckung wird nicht als Höhenwert null ausgegeben.
 
 Die synthetische Offline-Demo verwendet keine realen Geodaten.
@@ -145,9 +284,19 @@ entsprechend gekennzeichnet.
 | --- | --- |
 | src/geocraft/server.py | Lokaler Webdienst und API |
 | src/geocraft/catalog.py | Ortssuche und STAC-Downloadpläne |
+| src/geocraft/sources.py | Schweizer Datenkatalog und Datenpakete |
+| src/geocraft/maps.py | Begrenzte und zwischengespeicherte WMS-Kartenvorschauen |
 | src/geocraft/downloads.py | Downloads, Prüfsummen, Entpacken |
 | src/geocraft/processing.py | Geodatenverarbeitung und Voxelisierung |
+| src/geocraft/orthophoto.py | Georeferenzierte Luftbilder und Abdeckungsprüfung |
+| src/geocraft/vegetation.py | LFI-Höhen und Waldmischung als begrenzte Rasterfenster |
+| src/geocraft/semantics.py | Geprüfte TLM-Klassen, Materialien und Prioritäten |
+| src/geocraft/semantic_sources.py | Zusätzliche Vektordaten für den Gebietsausschnitt |
+| src/geocraft/habitat.py | Lebensraumkarte v1.2 und TypoCH-Regeln |
+| src/geocraft/workflow.py | Wiederverwendung lokaler Daten und automatischer Ablauf |
+| src/geocraft/palette.py | Materialien und wahrnehmungsbasierte Farbzuordnung |
 | src/geocraft/minecraft.py | NBT-/Anvil-Weltexport |
+| src/geocraft/bedrock.py | Bedrock-Datenbank und .mcworld-Export |
 | src/geocraft/web/ | Browseroberfläche ohne Build-Schritt |
 | scripts/ | Windows-Installation und Hilfsprogramme |
 | reference/workbench_inventory.json | Aus der FME-Datei extrahierte Spezifikation |
@@ -158,15 +307,8 @@ Das ZIP enthält keine heruntergeladenen nationalen Geodatensätze und keine
 Conda-Umgebung. Die lokale Konfiguration, Protokolle und Ausgabedaten sind
 ebenfalls durch **.gitignore** ausgeschlossen.
 
-Das Repository kann direkt in ein neues GitHub-Repository übernommen werden:
-
-    git init
-    git add .
-    git commit -m "Initial GeoCraft Studio application"
-    git branch -M main
-
-Anschließend nach Wunsch ein eigenes Remote setzen und veröffentlichen.
-Dieses Paket führt keine GitHub-Veröffentlichung aus.
+Ein bestehender Git-Checkout kann regulär aktualisiert werden. Datenordner und
+Ausgaben bleiben lokal; das Programm veröffentlicht sie nicht auf GitHub.
 
 ## Entwicklung und Tests
 
@@ -194,6 +336,11 @@ und Weltgenerierungen.
 
 Die tatsächlich ausgeführten Prüfungen und ihre Grenzen sind in
 [VALIDATION.md](docs/VALIDATION.md) dokumentiert.
+Der reale Möhlin-Lauf prüfte unter anderem eine Bedrock-Welt mit 64 Chunks,
+1.536 Subchunks und 39 Vegetationsobjekten. LFI-Höhen deckten den Ausschnitt
+vollständig ab; die Lebensraumkarte etwa 85,2 % und der Waldmischungsgrad etwa
+9,2 %. Letzterer enthält nur klassifizierte Gehölzflächen, weshalb NoData außerhalb
+dieser Flächen erwartbar ist. Diese Stichprobe belegt keine schweizweite Vollständigkeit.
 Die Anwendung ist eine nachvollziehbare Portierung und Weiterentwicklung
 der bereitgestellten Workbench. Ohne Referenzausgabe aus FME lässt sich keine
 blockgenaue Übereinstimmung mit dessen Geometriekern behaupten.
@@ -203,13 +350,22 @@ blockgenaue Übereinstimmung mit dessen Geometriekern behaupten.
 - [geo.admin.ch STAC API v1](https://docs.geo.admin.ch/download-data/stac-api/overview.html)
 - [geo.admin.ch Ortssuche](https://docs.geo.admin.ch/access-data/search.html)
 - [swissALTI3D](https://www.swisstopo.admin.ch/de/hoehenmodell-swissalti3d)
+- [SWISSIMAGE](https://www.swisstopo.admin.ch/de/orthobilder-swissimage-10-cm)
 - [swissBUILDINGS3D 3.0 Beta](https://www.swisstopo.admin.ch/de/landschaftmodell-swissbuildings3d-3-0-beta)
 - [swissTLM3D](https://www.swisstopo.admin.ch/de/landschaftsmodell-swisstlm3d)
+- [Vegetationshöhenmodell LFI](https://www.envidat.ch/metadata/vegetation-height-model-nfi)
+- [Waldmischungsgrad LFI](https://www.envidat.ch/metadata/forest-type-nfi)
+- [Lebensraumkarte Schweiz v1.2](https://www.envidat.ch/metadata/the-habitat-map-of-switzerland-v1_2-2025)
 - [Nutzungsbedingungen geo.admin.ch](https://www.geo.admin.ch/en/terms-of-use)
 - [Conda-Umgebungen](https://docs.conda.io/projects/conda/en/stable/user-guide/tasks/manage-environments.html)
 
 Quellcode dieses Pakets: MIT, siehe **LICENSE**.
 Geodaten bleiben unter den Bedingungen ihrer jeweiligen Anbieter.
 Bei Weitergabe einer daraus erzeugten Welt den enthaltenen Quellenhinweis
-beibehalten. Minecraft ist eine Marke von Mojang/Microsoft; dieses Projekt
+beibehalten. SWISSIMAGE enthält bei großen Seen teilweise Planet-Bildmaterial;
+der entsprechende ergänzende Quellenhinweis wird mitgeführt.
+LFI-Höhen führen ihre ODbL-/DbCL-Bedingungen und DOI-Zitation mit; die
+Lebensraumkarte v1.2 führt CC BY 4.0 und ihre eigene DOI-Zitation. Lokale Eingaben
+benötigen die Quellenangaben ihrer jeweiligen Herausgeber.
+Minecraft ist eine Marke von Mojang/Microsoft; dieses Projekt
 ist kein offizielles Minecraft-Produkt.
