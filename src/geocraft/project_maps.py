@@ -138,7 +138,9 @@ def raster_layer(project, category, bounds, size=768):
                 # Keep the preview explicit instead of guessing a source CRS.
                 raise ValueError(f"Für die Karte fehlt das CRS in {Path(path).name}.")
             with WarpedVRT(source, crs="EPSG:2056", transform=transform, width=size, height=size,
-                           dtype="float32", resampling=Resampling.average, warp_mem_limit=64,
+                           dtype="float32",
+                           resampling=Resampling.nearest if category == "habitat" else Resampling.average,
+                           warp_mem_limit=64,
                            add_alpha=ColorInterp.alpha not in source.colorinterp) as vrt:
                 if category == "orthophoto":
                     if source.count < 3:

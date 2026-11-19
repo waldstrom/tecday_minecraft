@@ -256,3 +256,98 @@ def test_one_action_workflow_reuses_dem_omits_unapproved_tlm_and_surfaces_warnin
     assert saved["paths"]["dem"] == [str(dem.resolve())]
     assert saved["paths"]["tlm"] == []
     assert Path(saved["semantic_data"]["path"]).is_file()
+
+
+def test_orthophoto_year_cutoff_replans_cached_newer_imagery(client, tmp_path, monkeypatch):
+    photo = tmp_path / "tile.tif"
+    with rasterio.open(photo, "w", driver="GTiff", count=3, dtype="uint8",
+                       width=8, height=8, crs="EPSG:2056",
+                       transform=from_origin(BBOX[0], BBOX[3], 8, 8)) as dst:
+        dst.write(np.full((3, 8, 8), 120, dtype="uint8"))
+    photo.with_name(photo.name + ".asset.json").write_text(
+        json.dumps({"acquisition_year": 2026}), encoding="utf-8")
+    current = project(client, datasets=["orthophoto"], orthophoto_year=2027)
+    endpoint = f"/api/projects/{current['id']}"
+    attach(client, current["id"], orthophoto=[photo])
+    discoveries = []
+
+    def discover(bounds, datasets, resolution, **options):
+        discoveries.append((datasets, options.get("orthophoto_year")))
+        return {"assets": [{"id": "historic-photo", "dataset": "orthophoto"}],
+                "warnings": [], "datasets": datasets, "dataset_status": {}}
+
+    monkeypatch.setattr("geocraft.catalog.build_download_plan", discover)
+    initial = client.post(endpoint + "/plan", json={}).json()
+    assert initial["local_sources"]["orthophoto"] == [str(photo.resolve())]
+    assert discoveries == []
+
+    changed = client.patch(endpoint, json={"orthophoto_year": 2023})
+    assert changed.status_code == 200, changed.text
+    historical = client.post(endpoint + "/plan", json={}).json()
+    assert discoveries == [(["orthophoto"], 2023)]
+    assert "orthophoto" not in historical["local_sources"]
+    assert historical["assets"][0]["id"] == "historic-photo"
+
+    # An eligible older tile can satisfy coverage, even when a newer tile
+    # remains attached to the project.
+    older = tmp_path / "swissimage_2022_tile.tif"
+    with rasterio.open(older, "w", driver="GTiff", count=3, dtype="uint8",
+                       width=8, height=8, crs="EPSG:2056",
+                       transform=from_origin(BBOX[0], BBOX[3], 8, 8)) as dst:
+        dst.write(np.full((3, 8, 8), 90, dtype="uint8"))
+    attach(client, current["id"], orthophoto=[photo, older])
+    covered = client.post(endpoint + "/plan", json={}).json()
+    assert covered["local_sources"]["orthophoto"] == [str(older.resolve())]
+    assert discoveries == [(["orthophoto"], 2023)]
+
+
+def test_habitat_preview_preserves_categorical_codes_when_downsampling(tmp_path):
+    from geocraft.habitat import habitat_rule
+    from geocraft.minecraft import PALETTE
+    from geocraft.project_maps import raster_layer
+
+    source = tmp_path / "habitats.tif"
+    values = np.broadcast_to(
+        np.where(np.arange(512) % 2 == 0, 1, 9).astype("float32"),
+        (512, 512)).copy()
+    with rasterio.open(source, "w", driver="GTiff", count=1, dtype="float32",
+                       width=512, height=512, crs="EPSG:2056",
+                       transform=from_origin(BBOX[0], BBOX[3], 64 / 512, 64 / 512)) as dst:
+        dst.write(values, 1)
+    rendered = np.asarray(Image.open(io.BytesIO(
+        raster_layer({"paths": {"habitat": [str(source)]}}, "habitat", BBOX, size=256))))
+    allowed_colors = {
+        tuple(next(p[2] for p in PALETTE if "minecraft:" + p[0] == habitat_rule(code).material))
+        for code in (1, 9)
+    }
+    assert rendered[:, :, 3].min() > 0
+    observed_colors = {tuple(pixel) for pixel in rendered[:, :, :3].reshape(-1, 3)}
+    assert observed_colors and observed_colors <= allowed_colors
+
+
+def test_wide_workflow_skips_optional_semantic_query_and_exports_both_worlds(
+        client, tmp_path, monkeypatch):
+    wide_bbox = [2630000, 1267000, 2634112, 1267032]
+    dem = height_grid(tmp_path / "wide_dem.tif", wide_bbox)
+    current = project(client, bbox_lv95=wide_bbox, resolution=16,
+                      datasets=["dem"], semantic_sources=["wetlands"])
+    current = attach(client, current["id"], dem=[dem])
+    monkeypatch.setattr("geocraft.catalog.build_download_plan",
+                        lambda *a, **k: pytest.fail("A valid local DEM needs no download"))
+    monkeypatch.setattr("geocraft.semantic_sources.fetch_semantic_features",
+                        lambda *a, **k: pytest.fail("Oversized optional query must be skipped"))
+    endpoint = f"/api/projects/{current['id']}"
+    plan = client.post(endpoint + "/plan", json={}).json()
+    assert any("4096 m" in warning for warning in plan["warnings"])
+
+    started = client.post(endpoint + "/workflow", json={"reuse_local": True})
+    assert started.status_code == 200, started.text
+    finished = terminal(client, started.json()["id"], timeout=40)
+    assert finished["status"] == "completed", finished.get("error")
+    assert Path(finished["result"]["world_zip"]).is_file()
+    assert Path(finished["result"]["world_mcworld"]).is_file()
+    assert any("4096 m" in warning for warning in finished["result"]["warnings"])
+    saved = client.get(endpoint).json()
+    assert saved["semantic_data"]["path"] is None
+    assert saved["semantic_data"]["skipped"] is True
+    assert any("4096 m" in warning for warning in saved["semantic_data"]["warnings"])

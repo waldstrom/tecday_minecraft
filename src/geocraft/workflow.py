@@ -6,12 +6,38 @@ import json
 from pathlib import Path
 
 
+def semantic_extent_warning(project: dict) -> str | None:
+    """Warn early when optional identify queries exceed their safe AOI limit."""
+    if project.get("demo") or not project.get("semantic_sources"):
+        return None
+    from .semantic_sources import MAX_AOI_METRES
+    x_min, y_min, x_max, y_max = project["bbox_lv95"]
+    if max(x_max - x_min, y_max - y_min) <= MAX_AOI_METRES:
+        return None
+    return (
+        f"Zusätzliche thematische Vektorquellen übersprungen: Ausschnitt größer als "
+        f"{MAX_AOI_METRES} m. Die Minecraft-Welten werden ohne diese optionalen "
+        "Objekte erstellt; für die Zusatzquellen ein kleineres Gebiet wählen."
+    )
+
+
 def reusable_sources(project: dict) -> dict[str, list[str]]:
     """References stay in place. They are neither copied nor downloaded again."""
     result = {}
     for dataset in project.get("datasets", []):
         candidates = project.get("paths", {}).get(dataset, [])
         valid = [str(Path(p).resolve()) for p in candidates if Path(p).exists()]
+        if valid and dataset == "orthophoto" and project.get("orthophoto_year") is not None:
+            from .orthophoto import read_receipts, source_record
+            receipts = read_receipts(project.get("download_manifest"))
+            cutoff = int(project["orthophoto_year"])
+            # Undated inputs can still be sampled as fallback by the processor,
+            # but cannot certify coverage for a requested historical year.
+            valid = [
+                path for path in valid
+                if (year := source_record(Path(path), receipts)["acquisition_year"]) is not None
+                and year <= cutoff
+            ]
         if valid and dataset in ("dem", "orthophoto", "surface", "bathymetry", "vegetation", "forest_mix", "habitat"):
             try:
                 import rasterio
@@ -51,6 +77,9 @@ def plan_project(project: dict, *, reuse_local=True) -> dict:
         plan = build_download_plan(project["bbox_lv95"], datasets, project["resolution"], **options)
     else:
         plan = {"assets": [], "warnings": [], "datasets": [], "dataset_status": {}}
+    warning = semantic_extent_warning(project)
+    if warning:
+        plan.setdefault("warnings", []).append(warning)
     plan["local_sources"] = reused
     plan.setdefault("dataset_status", {}).update({
         key: {"status": "local", "asset_count": 0, "path_count": len(paths)}
@@ -81,6 +110,9 @@ def workflow_assets(project: dict, options: dict, progress) -> tuple[dict, list[
     plan = dict(plan)
     plan["local_sources"] = reused
     plan["workflow_warnings"] = []
+    warning = semantic_extent_warning(project)
+    if warning:
+        plan["workflow_warnings"].append(warning)
     if omitted:
         plan["workflow_warnings"].append(
             "Landesweites swissTLM3D-Archiv ausgelassen. Eine lokale Datei referenzieren oder das Archiv im Datenplan auswählen."
@@ -98,6 +130,11 @@ def prepare_semantic_sources(project: dict, data_dir: Path, *, reuse_local=True,
         return {"path": None, "sources": [], "warnings": [], "feature_count": 0}
     progress = progress or (lambda p, m: None)
     cancelled = cancelled or (lambda: False)
+    warning = semantic_extent_warning(project)
+    if warning:
+        progress(47, warning)
+        return {"path": None, "sources": [], "warnings": [warning],
+                "feature_count": 0, "skipped": True}
     key = hashlib.sha256(json.dumps({"bbox": project["bbox_lv95"],
         "sources": sorted(selections), "schema": 1}, sort_keys=True).encode()).hexdigest()[:20]
     directory = Path(data_dir) / "semantics"

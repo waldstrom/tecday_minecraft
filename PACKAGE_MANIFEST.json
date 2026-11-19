@@ -10,8 +10,8 @@
     },
     {
       "path": ".github/workflows/tests.yml",
-      "sha256": "9f12f0ca917564168bd4f5f908665b4967d8708bad570eb5a7c7e1119aa5e9e6",
-      "bytes": 1748
+      "sha256": "9a81f40cbe7de82c6455415e3646e1cb9eb10d1e757a366cd83cc79c194cbde1",
+      "bytes": 1907
     },
     {
       "path": ".gitignore",
@@ -235,8 +235,8 @@
     },
     {
       "path": "src/geocraft/project_maps.py",
-      "sha256": "e976e114eb76680d600ad28f4451b7ad1c5b0ec5187a991315a60ef709085869",
-      "bytes": 10344
+      "sha256": "e365a458325180a96ff32a64423e786b9611ab876d6d19095417bd49e66646e4",
+      "bytes": 10447
     },
     {
       "path": "src/geocraft/semantic_sources.py",
@@ -285,8 +285,8 @@
     },
     {
       "path": "src/geocraft/workflow.py",
-      "sha256": "d9fdb2d41a4095516f27ac074a1e31a0665648e8f78b4463d2a3270f7c12767b",
-      "bytes": 6469
+      "sha256": "a111d03651423483345222fd84b3432ab3c919f8954711c310585184fd7b650d",
+      "bytes": 8242
     },
     {
       "path": "tests/fixtures/bedrock_1_20_50_schema.json",
@@ -375,8 +375,8 @@
     },
     {
       "path": "tests/test_webgis_workflow.py",
-      "sha256": "148c04609842f2f397de689c984db9e09910339a8524bc0cdd75c5ac547a5674",
-      "bytes": 12468
+      "sha256": "7cdb9e0f1f17a13545e7ca05afc7079679ad79d8e4381adbe5b0422a5007736d",
+      "bytes": 17521
     }
   ]
 }
