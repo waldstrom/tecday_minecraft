@@ -64,7 +64,7 @@ for (const match of source.matchAll(/\$\("([^"]+)"\)/g)) assert(idSet.has(match[
 assert.match(source,/initialize\(\);\s*$/,"Expected explicit app startup at the end of the file");
 vm.runInContext(source.replace(/initialize\(\);\s*$/,"") + `
   globalThis.qa = {state, mapGeometry, selectedBounds, setSelectedBounds, featureGeometry,
-    startMapDrag, endMapDrag, payload, api, updateComparison};
+    startMapDrag, endMapDrag, payload, api, updateComparison, setForm, newProject};
 `, context);
 const q = context.qa;
 const event = (x,y)=>({button:0,pointerId:1,clientX:x,clientY:y,target:new Element(),preventDefault(){}});
@@ -124,6 +124,24 @@ async function run() {
   const collection=q.featureGeometry({type:"GeometryCollection",geometries:[{type:"Polygon",coordinates:[ring]},{type:"Point",coordinates:[2630500,1267500]}]},mapBounds,"#123456");
   assert.equal(collection.children.length,2);
   assert.equal(q.featureGeometry({type:"Point",coordinates:[NaN,Infinity]},mapBounds,"#123456").children.length,0);
+
+  // Legacy projects, explicit extreme settings and the next new project.
+  const options = {detail_mode:"adventure", forest_density:5, understory_density:3, water_density:6,
+    cave_density:4, building_detail:3, bridge_detail:4, floor_height:3, max_storeys:7,
+    full_depth:true, building_cave_links:true, photo_sports:false, photo_large_areas:true, photo_area_m2:5200};
+  q.setForm(options);
+  const saved = q.payload();
+  for (const [key, value] of Object.entries(options)) assert.equal(saved[key], value);
+  q.setForm({});
+  assert.equal(q.payload().full_depth, false);
+  assert.equal(q.payload().building_cave_links, false);
+  assert.equal(q.payload().photo_large_areas, false);
+  assert.equal(q.payload().photo_sports, true);
+  q.setForm(options);
+  q.newProject();
+  assert.equal(q.payload().cave_density, 1);
+  assert.equal(q.payload().floor_height, 0);
+  assert.equal(q.payload().full_depth, false);
 
   // The server returns application/geo+json, not application/json.
   assert.equal((await q.api("/map-fixture")).type,"FeatureCollection");

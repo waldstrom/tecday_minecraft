@@ -47,6 +47,10 @@ class DetailSettings:
     exclusion_mask: object = None
     seed: int = 7139
     floors: object = None
+    cave_density: float = 1.
+    water_density: float = 1.
+    understory_density: float = 1.
+    full_depth: bool = False
 
     def __post_init__(self):
         if self.mode not in ("classic", "lush", "adventure"):
@@ -95,14 +99,16 @@ def relief_materials(elevation, resolution):
     return surface
 
 
-def terrain_floors(heights, terrain_depth, water_depths=None):
+def terrain_floors(heights, terrain_depth, water_depths=None, *, full_depth=False, cave_density=1.):
     """Place a thin foundation on flats and retain rock under slopes and cliffs."""
     import numpy as np
     from scipy.ndimage import minimum_filter
 
     ground = np.asarray(heights, dtype=np.int16)
+    if full_depth:
+        return np.full(ground.shape, MIN_Y, dtype=np.int16)
     depth = int(terrain_depth)
-    skin = min(depth, 8)
+    skin = min(depth, round(8 * max(1., cave_density)))
     valley = minimum_filter(ground, size=2 * depth + 1, mode="nearest")
     floor = np.maximum(ground - depth, valley - skin)
     # A sheer cliff needs a continuous exposed face down to its lowest neighbour.
@@ -175,7 +181,7 @@ def fill_chunk(cx, cz, heights, surfaces, extras, floor, section_floor, section_
         veins = (thickness > 26) & (random % 11 < 3) & (ys >= vein_y) & (ys < vein_y + 3) & (depth > 4)
         np.copyto(blocks, np.asarray([TUFF, CALCITE, GRAVEL], dtype=np.uint8)[random % 3], where=veins)
 
-    if mode == "adventure" and np.any(local_heights - floors > 9):
+    if mode == "adventure" and detail.cave_density > 0 and np.any(local_heights - floors > 9):
         # The wave field is continuous across chunk edges. The three components
         # vary at different scales, so caverns have passages, bays and pockets.
         xs = (np.arange(16, dtype=np.float32) + cx * 16)[None, None, :]
@@ -189,8 +195,9 @@ def fill_chunk(cx, cz, heights, surfaces, extras, floor, section_floor, section_
             lake = np.zeros((16, 16), dtype=np.int16)
             lake[lz, lx] = detail.water_depths[row, col]
             within_rock &= (lake == 0) | (ys < local_heights - lake - 2)
-        caves = (phase > 1.82) & within_rock & (blocks == STONE)
-        caves |= (phase > 1.66) & within_rock & (blocks == DEEPSLATE)
+        openness = np.log2(detail.cave_density) * .39
+        caves = (phase > 1.82 - openness) & within_rock & (blocks == STONE)
+        caves |= (phase > 1.66 - openness) & within_rock & (blocks == DEEPSLATE)
         blocks[caves] = AIR
         # Exposed cave floors gain moss, tuff, occasional amethyst and light.
         under_air = ((blocks[:-1] == STONE) | (blocks[:-1] == DEEPSLATE)) & caves[1:]
@@ -202,6 +209,10 @@ def fill_chunk(cx, cz, heights, surfaces, extras, floor, section_floor, section_
         blocks[:-1][under_air & (flecks < 13)] = MOSS_BLOCK
         blocks[:-1][under_air & (flecks == 24)] = AMETHYST
         blocks[:-1][under_air & (flecks == 25)] = GLOWSTONE
+
+        if detail.full_depth:
+            from .galleries import carve_galleries
+            carve_galleries(blocks, xs, ys, zs, within_rock, detail.seed, detail.cave_density)
 
         # Mineable, seeded 4³ ore pockets: cluster hashes are continuous across
         # chunk boundaries, and valuable ores concentrate in deeper strata.
@@ -242,10 +253,14 @@ def fill_chunk(cx, cz, heights, surfaces, extras, floor, section_floor, section_
             bottom = np.maximum(floors + 1, local_heights - depths)
             depths = local_heights - bottom
             bed = np.asarray([SAND, GRAVEL, CLAY], dtype=np.uint8)[(random >> 8) % 3]
-            light = wet & (depths >= 4) & (random % 67 == 0)
-            kelp = wet & ~light & (depths >= 5) & (random % 19 == 0)
-            grass = wet & ~light & ~kelp & (depths >= 3) & (random % 5 == 0)
-            bed[wet & ~light & ~kelp & ~grass & (depths >= 5) & (random % 17 == 0)] = MOSS_BLOCK
+            density = detail.water_density
+            aquatic = wet & (density > 0)
+            def interval(base):
+                return max(2, round(base / max(.01, density)))
+            light = aquatic & (depths >= 4) & (random % interval(67) == 0)
+            kelp = aquatic & ~light & (depths >= 5) & (random % interval(19) == 0)
+            grass = aquatic & ~light & ~kelp & (depths >= 3) & (random % interval(5) == 0)
+            bed[aquatic & ~light & ~kelp & ~grass & (depths >= 5) & (random % interval(17) == 0)] = MOSS_BLOCK
             bed[light] = SEA_LANTERN
             blocks[wet & (ys > bottom) & (depth >= 0)] = WATER
             np.copyto(blocks, bed, where=wet & (ys == bottom) & (depths > 0))
@@ -253,6 +268,16 @@ def fill_chunk(cx, cz, heights, surfaces, extras, floor, section_floor, section_
             blocks[kelp & (ys > bottom) & (ys < bottom + stalk)] = KELP_PLANT
             blocks[kelp & (ys == bottom + stalk)] = KELP
             blocks[grass & (ys == bottom + 1)] = SEAGRASS
+            if density > 1:
+                # Submerged colonnades and lit lintels leave a swim-through channel.
+                spacing = max(9, round(34 / density ** .65))
+                rx = (np.arange(16) + cx * 16 + detail.seed) % spacing
+                rz = ((np.arange(16) + cz * 16 - detail.seed) % spacing)[:, None]
+                ruin = wet & (depths >= 7) & (rz < 2) & (rx <= 4)
+                pillar = ruin & ((rx == 0) | (rx == 4))
+                blocks[pillar & (ys > bottom) & (ys <= bottom + 3)] = STONE_BRICKS
+                blocks[ruin & (ys == bottom + 4)] = CALCITE
+                blocks[ruin & (rx == 2) & (ys == bottom + 4)] = SEA_LANTERN
 
         forest = np.zeros((16, 16), dtype=bool)
         if detail.forest_mask is not None:
@@ -261,15 +286,25 @@ def fill_chunk(cx, cz, heights, surfaces, extras, floor, section_floor, section_
         if detail.exclusion_mask is not None:
             eligible[lz, lx] &= ~detail.exclusion_mask[row, col]
         plants = np.zeros((16, 16), dtype=np.uint8)
-        plants[~forest & (random % 7 == 0)] = SHORT_GRASS
-        plants[~forest & (random % 7 == 0) & ((random & 32) != 0)] = FERN
-        plants[forest & (random % 3 == 0)] = FERN
-        mushrooms = forest & (random % 13 == 0)
+        def patch(base):
+            density = detail.understory_density
+            return (density > 0) & (random % max(2, round(base / max(.01, density))) == 0)
+        plants[~forest & patch(7)] = SHORT_GRASS
+        plants[~forest & patch(7) & ((random & 32) != 0)] = FERN
+        plants[forest & patch(3)] = FERN
+        mushrooms = forest & patch(13)
         plants[mushrooms] = BROWN_MUSHROOM
         plants[mushrooms & ((random & 16) != 0)] = RED_MUSHROOM
-        shrubs = forest & (random % 17 == 0)
+        shrubs = forest & patch(17)
         plants[shrubs] = FLOWERING_AZALEA
         plants[shrubs & ((random & 128) != 0)] = AZALEA
+        if detail.understory_density > 1:
+            # Distinct fern glades, mushroom rings and flowering thickets.
+            px = (np.arange(16) + cx * 16 + detail.seed) % 17 - 8
+            pz = ((np.arange(16) + cz * 16 - detail.seed) % 17 - 8)[:, None]
+            ring = px * px + pz * pz
+            plants[forest & (ring >= 16) & (ring <= 25)] = RED_MUSHROOM
+            plants[forest & (ring < detail.understory_density * 2)] = FLOWERING_AZALEA
         np.copyto(blocks, plants, where=eligible & (plants != AIR) & (depth == -1))
 
     overlay = extras.chunks.get((cx, cz))

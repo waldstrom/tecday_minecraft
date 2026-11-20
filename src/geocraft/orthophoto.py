@@ -282,3 +282,20 @@ def save_comparison_images(directory: Path, photo: OrthophotoGrid, surfaces):
     Image.fromarray(rgba).save(directory / "orthophoto.png")
     colors = np.asarray([p[2] for p in PALETTE], dtype=np.uint8)
     Image.fromarray(colors[surfaces]).save(directory / "materials.png")
+
+
+def large_uniform_areas(materials, eligible, minimum_cells, cancelled=None):
+    """Find four-connected components of the same block, excluding functional geometry."""
+    import numpy as np
+    from scipy.ndimage import label
+
+    selected = np.zeros_like(eligible, dtype=bool)
+    counts = np.bincount(materials[eligible])
+    for block in np.flatnonzero(counts >= minimum_cells):
+        if cancelled and cancelled():
+            raise InterruptedError("Flächenerkennung abgebrochen.")
+        labels, _ = label(eligible & (materials == block))
+        large = np.bincount(labels.ravel()) >= minimum_cells
+        large[0] = False
+        selected |= large[labels]
+    return selected

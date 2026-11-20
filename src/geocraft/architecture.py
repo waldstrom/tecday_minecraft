@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import math
 
+from .models import ProceduralOptions
 from .minecraft import (
     AIR, AMETHYST, BOOKSHELF, BRICKS, COBBLE, GLASS, GLOWSTONE,
     MIN_Y, PALETTE, SEA_LANTERN, SPRUCE_LOG, SPRUCE_PLANKS, STONE_BRICKS,
@@ -41,9 +42,89 @@ def infer_building(area_m2: float, height_m: float, label: str = "") -> Building
     return BuildingGrammar("house", WHITE, SPRUCE_LOG, 4, 4)
 
 
+MATERIAL = {name: i for i, (name, _, _) in enumerate(PALETTE)}
+# Floors, fitted furniture and luminous inlays for four different room uses.
+ROOMS = (
+    (MATERIAL["cherry_planks"], BOOKSHELF, GLOWSTONE),
+    (MATERIAL["polished_deepslate"], AMETHYST, SEA_LANTERN),
+    (MATERIAL["mangrove_planks"], MATERIAL["calcite"], SEA_LANTERN),
+    (MATERIAL["smooth_basalt"], MATERIAL["copper_ore"], GLOWSTONE),
+)
+
+
+def stair_flight(interior, height):
+    """Find a straight run with a clear return aisle along either footprint axis."""
+    import numpy as np
+
+    for dr, dc in ((1, 0), (0, 1)):
+        view = interior if dr else interior.T
+        if view.shape[0] < height or view.shape[1] < 2:
+            continue
+        strip = np.lib.stride_tricks.sliding_window_view(view, (height, 2))
+        starts = np.flatnonzero(strip.all(axis=(-2, -1)))
+        if starts.size:
+            r, c = np.unravel_index(starts[0], strip.shape[:2])
+            if dc:
+                r, c = c, r
+            return [(int(r) + i * dr, int(c) + i * dc, dc, dr) for i in range(height)]
+    return []
+
+
+def build_stairs(extras, window, interior, ceilings, floors, height, roof):
+    """A continuous spiral with a landing at each storey, or a narrow straight flight."""
+    import numpy as np
+
+    if len(floors) < 2:
+        return 0
+    rs, cs, _ = window
+    usable = interior if ceilings is None else interior & (ceilings >= floors[-1] + 3)
+    if min(usable.shape) >= 5:
+        squares = np.lib.stride_tricks.sliding_window_view(usable, (5, 5))
+        starts = np.flatnonzero(squares.all(axis=(-2, -1)))
+        if starts.size:
+            r, c = np.unravel_index(starts[0], squares.shape[:2])
+            x, z = extras.x0 + cs.start + int(c) + 2, extras.z0 + rs.start + int(r) + 2
+            ring = ((-1,-1), (0,-1), (1,-1), (1,0), (1,1), (0,1), (-1,1), (-1,0))
+            for step, y in enumerate(range(floors[0], floors[-1] + 1)):
+                dx, dz = ring[step % len(ring)]
+                extras.set(x + dx, y, z + dz, STONE_BRICKS)
+                ceiling = roof if ceilings is None else ceilings[r + 2 + dz, c + 2 + dx]
+                for yy in range(y + 1, min(y + 4, ceiling)):
+                    extras.set(x + dx, yy, z + dz, AIR)
+                if step % height == 0:
+                    # At corners choose one cardinal neighbour outside the helix.
+                    ax, az = (dx, 0) if dx else (0, dz)
+                    extras.set(x + dx + ax, y, z + dz + az, STONE_BRICKS)
+                    for dy in (1, 2):
+                        extras.set(x + dx + ax, y + dy, z + dz + az, AIR)
+            return floors[-1] - floors[0]
+    stairs = 0
+    for index, (level, upper) in enumerate(zip(floors, floors[1:])):
+        usable = interior if ceilings is None else interior & (ceilings >= upper + 3)
+        flight = stair_flight(usable, height)
+        reverse = index % 2
+        if reverse:
+            flight.reverse()
+        for step, (r, c, ar, ac) in enumerate(flight, start=1):
+            x, z = extras.x0 + cs.start + c, extras.z0 + rs.start + r
+            if reverse:
+                x, z, ar, ac = x + ac, z + ar, -ar, -ac
+            y = level + step
+            extras.set(x, y, z, STONE_BRICKS)
+            # The third block over the departing foot is needed during a jump.
+            for yy in range(y + 1, min(y + 4, upper + 3)):
+                extras.set(x, yy, z, AIR)
+            if step == height:
+                extras.set(x + ac, upper, z + ar, STONE_BRICKS)
+                for dy in (1, 2):
+                    extras.set(x + ac, upper + dy, z + ar, AIR)
+            stairs += 1
+    return stairs
+
+
 def decorate_footprint(extras, window, ground_y, roof_y, grammar: BuildingGrammar,
                        *, interiors=True, seed=7139, terrain_depth=0,
-                       mapped_layout=(), bounds=None, resolution=1):
+                       mapped_layout=(), bounds=None, resolution=1, options=None, link_grids=None, ceilings=None):
     """Add bays, doors, cornices and optionally furnish walkable interiors.
 
     window is the tight (rows, cols, mask) window of an exterior polygon.
@@ -55,10 +136,18 @@ def decorate_footprint(extras, window, ground_y, roof_y, grammar: BuildingGramma
         return {"windows": 0, "rooms": 0, "doors": 0}
     rs, cs, mask = window
     area = int(mask.sum())
-    if area < 7 or roof_y - ground_y < 4:
+    interior_roof = int(ceilings.max()) if ceilings is not None else roof_y
+    if area < 7 or interior_roof - ground_y < 4:
         return {"windows": 0, "rooms": 0, "doors": 0}
-    # Do not turn very large industrial footprints into millions of detail cells.
-    create_rooms = interiors and area <= 1800 and roof_y - ground_y <= 50
+    options = options or ProceduralOptions()
+    floor_height = options.floor_height or grammar.floor_height
+    floors = list(range(int(ground_y), int(interior_roof) - 2, floor_height))
+    if options.max_storeys:
+        floors = floors[:options.max_storeys]
+    # Bound per-building cost. Explicit floors also work in tall and broad buildings.
+    affordable = (area * len(floors) <= 300000 if options.custom_storeys else
+                  area <= 1800 and roof_y - ground_y <= 50)
+    create_rooms = interiors and options.building_detail > 0 and affordable
     interior = mask.copy()
     interior[1:, :] &= mask[:-1, :]
     interior[:-1, :] &= mask[1:, :]
@@ -74,7 +163,6 @@ def decorate_footprint(extras, window, ground_y, roof_y, grammar: BuildingGramma
     south = max(r for r, c in indices)
     south_cells = [(r, c) for r, c in indices if r == south]
     doorway = min(south_cells, key=lambda p: abs(p[1] - mask.shape[1] // 2))
-    floors = list(range(int(ground_y), int(roof_y) - 2, grammar.floor_height))
     windows = rooms = stairs = cellars = 0
     for r, c in indices:
         ix, iz = cs.start + int(c), rs.start + int(r)
@@ -82,6 +170,12 @@ def decorate_footprint(extras, window, ground_y, roof_y, grammar: BuildingGramma
         if (r, c) == doorway:
             for y in (ground_y + 1, ground_y + 2):
                 extras.set(x, y, z, AIR)
+                # A surveyed south wall on a cell boundary voxelizes one cell
+                # outside the rasterized footprint. Open that wall as well.
+                wall = extras.chunks.get((x // 16, (z + 1) // 16))
+                key = ((y - MIN_Y) << 8) | (((z + 1) & 15) << 4) | (x & 15)
+                if wall and wall.get(key) in (grammar.cladding, grammar.trim, GLASS):
+                    extras.set(x, y, z + 1, AIR)
             extras.set(x, ground_y, z, SPRUCE_PLANKS)
             extras.set(x, ground_y + 3, z, grammar.trim)
             continue
@@ -101,59 +195,77 @@ def decorate_footprint(extras, window, ground_y, roof_y, grammar: BuildingGramma
                         windows += 1
                 if level + 4 < roof_y:
                     extras.set(x, level + 4, z, grammar.trim)
+    built_storeys = 0
     if create_rooms:
         inside_r, inside_c = np.nonzero(interior)
-        for level in floors:
-            for r, c in zip(inside_r, inside_c):
+        for storey, level in enumerate(floors):
+            rich = options.building_detail >= 2
+            module = 13 - options.building_detail * 2
+            usable = interior if ceilings is None else interior & (ceilings >= level + 3)
+            rows, cols = (inside_r, inside_c) if ceilings is None else np.nonzero(usable)
+            if not len(rows):
+                break
+            built_storeys += 1
+            for r, c in zip(rows, cols):
                 x, z = extras.x0 + cs.start + int(c), extras.z0 + rs.start + int(r)
-                extras.set(x, level, z, SPRUCE_PLANKS)
-            if level + 3 >= roof_y:
+                ceiling = roof_y if ceilings is None else int(ceilings[r, c])
+                if rich:
+                    theme = (seed + cs.start + rs.start + storey + r // module + c // module) % len(ROOMS)
+                    floor, fixture, lamp = ROOMS[theme]
+                    extras.set(x, level, z, floor)
+                    # Keep a continuous aisle on both axes around every bay.
+                    fr, fc = r % module, c % module
+                    if fr == 2 and fc in (2, 3) and c != doorway[1]:
+                        extras.set(x, level + 1, z, fixture)
+                        extras.set(x, min(ceiling - 1, level + floor_height - 1), z, lamp)
+                    elif options.building_detail >= 3 and fr == 3 and fc == 2:
+                        if theme == 0:  # reading nook
+                            extras.set(x, level + 1, z, SPRUCE_PLANKS)
+                        elif theme == 1:  # illuminated mineral case
+                            extras.set(x, level, z, SEA_LANTERN)
+                            extras.set(x, level + 1, z, GLASS)
+                        elif theme == 2:  # indoor winter garden
+                            extras.set(x, level, z, MATERIAL["moss_block"])
+                            extras.set(x, level + 1, z, MATERIAL["flowering_azalea"])
+                        else:  # specimen bench
+                            extras.set(x, level + 1, z, MATERIAL["lapis_ore"])
+                else:
+                    extras.set(x, level, z, SPRUCE_PLANKS)
+            if level + 3 >= interior_roof:
                 continue
             # A longitudinal partition, with two-block openings.
             mid_c = mask.shape[1] // 2
             if mask.shape[1] >= 7:
                 for r in range(2, mask.shape[0] - 2):
-                    if not interior[r, mid_c] or r % 7 in (0, 1):
+                    if not usable[r, mid_c] or r % 7 in (0, 1) or (rich and r % module <= 1):
                         continue
                     x, z = extras.x0 + cs.start + mid_c, extras.z0 + rs.start + r
-                    for y in range(level + 1, min(level + 4, roof_y - 1)):
+                    wall_top = int(ceilings[r, mid_c]) if ceilings is not None else roof_y
+                    for y in range(level + 1, min(level + 4, wall_top - 1, level + floor_height)):
                         extras.set(x, y, z, grammar.trim)
                 rooms += 2
             else:
                 rooms += 1
             # Generic classroom furniture: reading shelf, bench, ceiling light.
-            if len(inside_r) > 10:
-                index = len(inside_r) // 3
-                r, c = int(inside_r[index]), int(inside_c[index])
+            if len(rows) > 10 and not rich:
+                index = len(rows) // 3
+                r, c = int(rows[index]), int(cols[index])
                 x, z = extras.x0 + cs.start + c, extras.z0 + rs.start + r
                 extras.set(x, level + 1, z, BOOKSHELF)
-                extras.set(x + 1, level + 1, z, SPRUCE_PLANKS)
-                extras.set(x, min(roof_y - 1, level + grammar.floor_height - 1), z, GLOWSTONE)
+                if c + 1 < usable.shape[1] and usable[r, c + 1]:
+                    extras.set(x + 1, level + 1, z, SPRUCE_PLANKS)
+                lamp_y = min(int(ceilings[r, c]) if ceilings is not None else roof_y, level + floor_height) - 1
+                extras.set(x, lamp_y, z, GLOWSTONE)
     mapped_counts = {}
-    if interiors and mapped_layout:
+    if interiors and options.building_detail > 0 and mapped_layout:
         from .passages import apply_plan
-        mapped_counts = apply_plan(mapped_layout, window, ground_y, roof_y, extras,
-                                   bounds, resolution, grammar.floor_height)
+        plan_roof = min(roof_y, floors[-1] + floor_height) if options.max_storeys and floors else roof_y
+        mapped_counts = apply_plan(mapped_layout, window, ground_y, plan_roof, extras,
+                                   bounds, resolution, floor_height)
     if create_rooms:
         # Actual full-block stairs make the upper floors reachable in Survival
         # without relying on unsupported block entities or command blocks.
-        for r in range(1, max(1, mask.shape[0] - grammar.floor_height)):
-            for c in range(1, mask.shape[1] - 1):
-                if not all(interior[r + step, c] for step in range(grammar.floor_height)):
-                    continue
-                for level in floors[:-1]:
-                    for step in range(grammar.floor_height):
-                        x = extras.x0 + cs.start + c
-                        z = extras.z0 + rs.start + r + step
-                        y = level + step + 1
-                        extras.set(x, y, z, STONE_BRICKS)
-                        # Remove the upper floor where the stair head crosses it.
-                        for clear_y in (y + 1, y + 2):
-                            extras.set(x, clear_y, z, AIR)
-                        stairs += 1
-                break
-            if stairs:
-                break
+        stairs = build_stairs(extras, window, interior, ceilings, floors[:built_storeys], floor_height, roof_y)
         # A discoverable cellar/grotto, carved below smaller buildings, with a
         # six-block descending walk and an illuminated playable chamber.
         if (terrain_depth >= 12 and ground_y - 7 >= MIN_Y and
@@ -178,7 +290,20 @@ def decorate_footprint(extras, window, ground_y, roof_y, grammar: BuildingGramma
                 extras.set(x, ground_y - 6, z, AMETHYST)
                 extras.set(x, ground_y - 1, z, SEA_LANTERN)
                 cellars = 1
+    cave_links = 0
+    if create_rooms and link_grids is not None and options.building_cave_links:
+        from scipy.ndimage import binary_erosion
+        from .galleries import connect_stair
+        # The complete shaft fits inside the measured footprint. Prefer a corner
+        # away from the front door and the short straight cellar staircase.
+        candidates = np.argwhere(binary_erosion(interior, structure=np.ones((5, 5), bool)))
+        for r, c in candidates[:1]:
+            x, z = extras.x0 + cs.start + int(c), extras.z0 + rs.start + int(r)
+            cave_links = int(connect_stair(extras, x, z, ground_y - (6 if cellars else 0),
+                                           *link_grids, seed, options.cave_density))
     return {"windows": windows, "rooms": rooms, "doors": 1,
+            "storeys": built_storeys,
+            "building_cave_links": cave_links,
             "stairs": stairs, "cellars": cellars, **mapped_counts}
 
 

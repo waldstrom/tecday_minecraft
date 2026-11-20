@@ -3,7 +3,7 @@ from collections import Counter, deque
 from concurrent.futures import ProcessPoolExecutor, wait
 from concurrent.futures.process import BrokenProcessPool
 from contextlib import ExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import chain, islice
 import multiprocessing
 import os
@@ -14,6 +14,7 @@ from typing import NamedTuple
 
 import numpy as np
 
+from .models import ProceduralOptions
 from .minecraft import VoxelExtras
 from .passages import IndoorPlans
 from .processing import _add_building, _check, _mask, _roof_layer, _warn, building_footprint
@@ -30,6 +31,7 @@ class BuildingSettings:
     interiors: bool
     seed: int
     depth: int
+    options: ProceduralOptions = field(default_factory=ProceduralOptions)
 
 
 class BuildingGrids(NamedTuple):
@@ -37,6 +39,7 @@ class BuildingGrids(NamedTuple):
     water: np.ndarray
     colors: np.ndarray | None
     valid: np.ndarray | None
+    heights: np.ndarray | None = None
 
 
 def _worker_limit():
@@ -77,7 +80,8 @@ def _render(batch, extras, settings, grids, layouts, cancelled):
             grids.colors, grids.valid, facade_details=settings.facades,
             interior_details=settings.interiors and not over_water, seed=settings.seed,
             decorations=counts, terrain_depth=settings.depth, footprint_geom=geom,
-            footprint_window=window,
+            footprint_window=window, options=settings.options,
+            link_grids=(grids.heights, grids.water) if grids.heights is not None else None,
             mapped_layout=layouts.for_building(geom) if layouts.features and not roof else (),
         )
     return counts, warnings, footprints
@@ -142,7 +146,7 @@ def _ordered_results(pool, batches, pending, workers, cancelled):
 
 
 def build_features(features, settings, grids, layouts, extras, counts, warnings,
-                   tree_exclusion, protected, forest_mask, cancelled, report):
+                   tree_exclusion, protected, forest_mask, cancelled, report, photo_areas=None):
     source = iter(features)
     limit = _worker_limit()
     batch_size = 8
@@ -172,6 +176,8 @@ def build_features(features, settings, grids, layouts, extras, counts, warnings,
             tree_exclusion[rows, cols] |= mask
             protected[rows, cols] |= mask
             forest_mask[rows, cols] &= ~mask
+            if photo_areas is not None:
+                photo_areas[rows, cols][mask] = 0
         processed += size
         if monotonic() - last_report >= 3:
             status()

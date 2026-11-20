@@ -46,5 +46,5 @@ def demo_scene(bounds, resolution: float):
     # Stadium / sports ground adds a clear material reference in the preview.
     x, y = xy(.84, .58)
     scene["structures"].append(feat(box(x-unit*.07,y-unit*.035,x+unit*.07,y+unit*.035),
-                                       OBJEKTART="Sportbaute", material="dirt_path"))
+                                       OBJEKTART="Sportbaute", material="grass_block"))
     return elevation, scene

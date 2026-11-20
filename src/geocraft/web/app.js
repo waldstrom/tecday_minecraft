@@ -34,13 +34,20 @@ const PATH_FIELDS = [
 const DATASET_KEYS = ["dem", "orthophoto", "vegetation", "forest_mix", "habitat", "buildings", "tlm", "surface", "bathymetry"];
 const EDITABLE_IDS = ["project-name", "center-x", "center-y", "area-width", "area-height", "resolution", "vertical-scale", "base-y", "terrain-depth", "color-mode", "material-palette", "orthophoto-year", "color-roofs", ...DATASET_KEYS.map((key) => `dataset-${key}`)];
 EDITABLE_IDS.push("relief-mode", "edition", "detail-mode", "forest-density", "world-seed", "facade-details", "game-mode", "rtx-export");
+const DETAIL_NUMBERS = {
+  "understory-density": 1, "water-density": 1, "cave-density": 1,
+  "building-detail": 1, "bridge-detail": 1, "floor-height": 0, "max-storeys": 0,
+  "photo-area-m2": 2500,
+};
+const DETAIL_CHECKS = {"full-depth": false, "building-cave-links": false, "photo-sports": true, "photo-large-areas": false};
+EDITABLE_IDS.push(...Object.keys(DETAIL_NUMBERS), ...Object.keys(DETAIL_CHECKS));
 const FORM_DEFAULTS = {
   "project-name": "Meine Welt", "center-x": 2630500, "center-y": 1267500,
   "area-width": 512, "area-height": 512, resolution: 2, "vertical-scale": 1,
   "relief-mode": "auto", edition: "both", "base-y": 48, "terrain-depth": 40, "color-mode": "orthophoto",
   "material-palette": "balanced", "orthophoto-year": "",
   "detail-mode": "adventure", "forest-density": 1, "world-seed": 7139,
-  "game-mode": "creative",
+  "game-mode": "creative", ...DETAIL_NUMBERS,
 };
 
 function element(tag, className, text) {
@@ -101,12 +108,25 @@ function toast(text) {
   $("toast").hidden = false;
   state.toastTimer = setTimeout(() => { $("toast").hidden = true; }, 4000);
 }
+function updateDomainControls() {
+  const locked = state.busy || jobActive();
+  const classic = $("detail-mode").value === "classic";
+  const adventure = $("detail-mode").value === "adventure";
+  const interiors = adventure && $("facade-details").checked;
+  for (const id of ["forest-density", "understory-density", "water-density", "facade-details"]) $(id).disabled = locked || classic;
+  $("cave-density").disabled = locked || !adventure;
+  $("building-detail").disabled = locked || !interiors;
+  for (const id of ["floor-height", "max-storeys"]) $(id).disabled = locked || !interiors || number("building-detail") === 0;
+  $("building-cave-links").disabled = locked || !interiors || number("building-detail") === 0
+    || !$("full-depth").checked || number("cave-density") <= 0;
+}
 function setControls() {
   const locked = state.busy || jobActive();
   const exceptions = new Set(["help-toggle", "help-close", "cancel-button", "source-query"]);
   document.querySelectorAll("button, input, select, textarea").forEach((item) => {
     if (!exceptions.has(item.id) && !item.hasAttribute("data-preview-view") && !item.hasAttribute("data-source-filter")) item.disabled = locked || item.dataset.unavailable === "true";
   });
+  updateDomainControls();
   $("cancel-button").disabled = !jobActive() || state.busy || ["cancelling", "cancel_requested"].includes(state.job?.status);
   $("download-button").disabled = locked || !selectedAssets().length;
   $("open-output").disabled = state.busy;
@@ -162,6 +182,8 @@ function payload() {
     color_roofs: $("color-roofs").checked,
     detail_mode: $("detail-mode").value,
     forest_density: number("forest-density"),
+    ...Object.fromEntries(Object.keys(DETAIL_NUMBERS).map(id => [id.replaceAll("-", "_"), number(id)])),
+    ...Object.fromEntries(Object.keys(DETAIL_CHECKS).map(id => [id.replaceAll("-", "_"), $(id).checked])),
     world_seed: number("world-seed"),
     facade_details: $("facade-details").checked,
     game_mode: $("game-mode").value,
@@ -195,11 +217,14 @@ function updateSummary() {
   $("world-budget").textContent = valid
     ? formatNumber(chunks) + " Chunks je Edition · " + formatNumber(nx * nz) + " Oberflächenspalten · " + mood
       + ($("rtx-export").checked ? " · separate RTX-Welt + PBR-Paket" : "") + ". "
+      + ($("full-depth").checked ? "Volle Tiefe bis Y=−64. " : "")
       + (complex ? "High-End: mindestens 16–32 GB RAM und viel freien SSD-Platz einplanen; Dauer abhängig von Daten und Hardware."
-                 : "Geeignet für den Einstieg.")
+                 : "")
     : "Bitte einen gültigen Kartenausschnitt wählen.";
   $("bbox-label").textContent = `LV95 · ${formatNumber(number("center-x") - w / 2)} / ${formatNumber(number("center-y") - h / 2)} bis ${formatNumber(number("center-x") + w / 2)} / ${formatNumber(number("center-y") + h / 2)}`;
   $("tlm-hint").hidden = !$("dataset-tlm").checked;
+  updateDomainControls();
+  $("photo-area-field").hidden = !$("photo-large-areas").checked;
   $("imagery-options").hidden = $("color-mode").value !== "orthophoto";
   $("imagery-selection-hint").hidden = $("color-mode").value !== "orthophoto" || $("dataset-orthophoto").checked || !!state.project?.paths?.orthophoto?.length;
   scheduleMap();
@@ -256,6 +281,8 @@ function setForm(project) {
     }
     $(id).value = value;
   }
+  for (const [id, fallback] of Object.entries(DETAIL_NUMBERS)) $(id).value = project[id.replaceAll("-", "_")] ?? fallback;
+  for (const [id, fallback] of Object.entries(DETAIL_CHECKS)) $(id).checked = project[id.replaceAll("-", "_")] ?? fallback;
   const datasets = project.datasets || ["dem", "buildings"];
   for (const key of DATASET_KEYS) $(`dataset-${key}`).checked = datasets.includes(key);
   $("color-roofs").checked = project.color_roofs ?? true;
@@ -294,6 +321,7 @@ function newProject() {
   document.querySelectorAll("[data-semantic-source]").forEach((input) => { input.checked = true; });
   rememberProject(null);
   for (const [id, value] of Object.entries(FORM_DEFAULTS)) $(id).value = value;
+  for (const [id, value] of Object.entries(DETAIL_CHECKS)) $(id).checked = value;
   for (const key of DATASET_KEYS) $(`dataset-${key}`).checked = ["dem", "orthophoto", "vegetation", "forest_mix", "habitat", "buildings"].includes(key);
   $("color-roofs").checked = true; $("facade-details").checked = true; $("rtx-export").checked = false; $("allow-national-download").checked = false;
   $("project-select").value = ""; $("place-query").value = ""; $("place-results").hidden = true;

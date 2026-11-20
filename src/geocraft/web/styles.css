@@ -477,3 +477,9 @@ input#comparison-slider { width: 100%; accent-color: #80a260; background: none; 
   .fhnw-signature { font-size: 7px; right: 1px; width: 34px; }
   .fhnw-signature b { font-size: 14px; }
 }
+
+.domain-options { border-top: 1px solid #cedbc5; padding: .65rem 0; }
+.domain-options summary { cursor: pointer; color: #394f35; font-weight: 600; }
+.domain-options[open] > summary { margin-bottom: .6rem; }
+.domain-options .inline-check { margin: .55rem 0; }
+.domain-options .field-hint { margin-bottom: .25rem; }
