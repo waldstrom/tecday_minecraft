@@ -216,3 +216,18 @@ def test_rtx_resource_pack_is_embedded_and_valid_png(tmp_path):
     with zipfile.ZipFile(pack_path) as archive:
         assert "manifest.json" in archive.namelist()
         assert archive.testzip() is None
+
+
+def test_narrow_diagonal_bridge_lights_are_flush_and_leave_track_clear():
+    bounds = (0, 0, 64, 64)
+    heights = np.full((64, 64), 48, dtype=np.int16)
+    surfaces = np.full_like(heights, WATER, dtype=np.uint8)
+    # This diagonal has a constant x+z in the world grid.
+    segment = LineString([(12, 12), (50, 50)])
+    rule = classify_feature("TLM_EISENBAHN", {"OBJEKTART": "Normalspur", "KUNSTBAUTE": 200})
+    extras = VoxelExtras(64, 64)
+    _add_bridge({"geometry": segment}, rule, extras, heights, surfaces, bounds, 1, 400, 48, 1,
+                None, detail=4)
+    lights = [(key >> 8) - 64 for chunk in extras.chunks.values() for key, v in chunk.items()
+              if v == SEA_LANTERN]
+    assert len(lights) > 2 and set(lights) == {52}

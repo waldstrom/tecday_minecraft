@@ -309,3 +309,41 @@ def test_surface_model_only_changes_tree_heights_not_terrain(tmp_path):
     assert result["metadata"]["elevation_max_m"] == 350
     assert result["features"]["trees_with_surface_height"] > 0
     assert result["metadata"]["elevation_sources"]["plausible_canopy_columns"] == 1024
+
+
+@pytest.mark.parametrize("sport,large", [(True, False), (False, True)])
+def test_photo_overrides_in_actual_export(tmp_path, sport, large):
+    import geopandas as gpd
+    from shapely.geometry import box, LineString
+    from test_minecraft import region_chunks, block_at
+
+    x, y = BOUNDS[:2]
+    dem = terrain(tmp_path / "dem.tif")
+    rgb = solid_rgb((180, 35, 110))
+    valid = np.full((32, 32), 255, np.uint8)
+    valid[5, 5] = 0
+    photo = image_tif(tmp_path / "photo.tif", rgb, mask=valid)
+    vector = tmp_path / "areas.gpkg"
+    for layer, codes, geometries in (
+        ("TLM_SPORTBAUTE_PLY", [0], [box(x+1, y+17, x+15, y+31)]),
+        ("TLM_VERKEHRSAREAL", [3], [box(x+16, y+1, x+32, y+31)]),
+        ("TLM_EISENBAHN", ["Normalspur"], [LineString([(x+27, y), (x+27, y+32)])]),
+    ):
+        gpd.GeoDataFrame({"OBJEKTART": codes}, geometry=geometries, crs=2056).to_file(
+            vector, layer=layer, driver="GPKG")
+    cfg = config(paths={"dem": [str(dem)], "orthophoto": [str(photo)], "tlm": [str(vector)]},
+                 export_formats=["java"], photo_sports=sport, photo_large_areas=large, photo_area_m2=100)
+    result = process_project(cfg, tmp_path / "data", tmp_path / "out")
+    chunks = {(int(c["xPos"]), int(c["zPos"])): c for p in (Path(result["world_dir"]) / "region").glob("*.mca")
+              for c in region_chunks(p)}
+    def surface(col, row):
+        wx, wz = col - 16, row - 16
+        return block_at(chunks[wx // 16, wz // 16], wx, 16, wz)
+    matched, _ = match_materials(np.moveaxis(rgb, 0, -1))
+    photo_name = "minecraft:" + PALETTE[matched[0, 0]][0]
+    assert surface(4, 5) == (photo_name if sport else "minecraft:grass_block")
+    assert surface(5, 5) == "minecraft:grass_block"  # no imagery at this pixel
+    assert surface(20, 5) == (photo_name if large else "minecraft:gravel")
+    assert surface(27, 5) == "minecraft:gravel"  # surveyed track inside the yard
+    assert bool(result["metadata"]["coloring"]["sports_photo_columns"]) == sport
+    assert bool(result["metadata"]["coloring"]["large_area_photo_columns"]) == large

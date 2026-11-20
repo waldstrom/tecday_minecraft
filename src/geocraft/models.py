@@ -12,7 +12,27 @@ PATH_CATEGORIES = (
 )
 
 
-class ProjectSettings(BaseModel):
+class ProceduralOptions(BaseModel):
+    forest_density: float = Field(default=1., ge=.25, le=6.)
+    understory_density: float = Field(default=1., ge=0., le=6.)
+    water_density: float = Field(default=1., ge=0., le=6.)
+    cave_density: float = Field(default=1., ge=0., le=6.)
+    building_detail: int = Field(default=1, ge=0, le=4)
+    bridge_detail: int = Field(default=1, ge=0, le=4)
+    full_depth: bool = False
+    building_cave_links: bool = False
+    floor_height: Literal[0, 3, 4, 5, 6, 7, 8] = 0
+    max_storeys: int = Field(default=0, ge=0, le=96)
+    photo_sports: bool = True
+    photo_large_areas: bool = False
+    photo_area_m2: int = Field(default=2500, ge=100, le=1000000)
+
+    @property
+    def custom_storeys(self):
+        return self.building_detail > 1 or self.floor_height != 0 or self.max_storeys != 0
+
+
+class ProjectSettings(ProceduralOptions):
     name: str = Field(default="Meine Minecraft-Welt", min_length=1, max_length=80)
     bbox_lv95: list[float] = Field(default_factory=lambda: [
         2611000, 1267000, 2611512, 1267512
@@ -32,7 +52,6 @@ class ProjectSettings(BaseModel):
     material_palette: Literal["balanced", "natural"] = "balanced"
     color_roofs: bool = True
     detail_mode: Literal["classic", "lush", "adventure"] = "adventure"
-    forest_density: float = Field(default=1.0, ge=0.25, le=2.0)
     world_seed: int = Field(default=7139, ge=0, le=2147483647)
     facade_details: bool = True
     game_mode: Literal["creative", "survival"] = "creative"
