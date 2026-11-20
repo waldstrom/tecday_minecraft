@@ -14,6 +14,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.types import Scope
 
 from . import __version__
 from .jobs import ACTIVE, JobManager
@@ -25,6 +26,26 @@ DEPENDENCIES = {
     "GeoPandas": "geopandas", "Shapely": "shapely", "PyProj": "pyproj",
     "Pyogrio": "pyogrio", "DXF": "ezdxf", "Pillow": "Pillow",
 }
+
+
+class DashboardFiles(StaticFiles):
+    """Serve bundled web assets with the same MIME types on every computer."""
+
+    content_types = {
+        ".html": "text/html; charset=utf-8",
+        ".css": "text/css; charset=utf-8",
+        ".js": "text/javascript; charset=utf-8",
+    }
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        response = await super().get_response(path, scope)
+        if isinstance(response, FileResponse):
+            content_type = self.content_types.get(Path(response.path).suffix.lower())
+            if content_type:
+                response.headers["Content-Type"] = content_type
+        # Revalidate after updating the local checkout, including on a 304.
+        response.headers["Cache-Control"] = "no-cache"
+        return response
 
 
 def dependency_versions():
@@ -412,6 +433,6 @@ def create_app(data_dir: Path, shutdown_callback=None, shutdown_token: str | Non
         return {"message": "Dienst wird beendet."}
 
     web = Path(__file__).parent / "web"
-    app.mount("/static", StaticFiles(directory=web), name="static")
-    app.mount("/", StaticFiles(directory=web, html=True), name="dashboard")
+    app.mount("/static", DashboardFiles(directory=web), name="static")
+    app.mount("/", DashboardFiles(directory=web, html=True), name="dashboard")
     return app

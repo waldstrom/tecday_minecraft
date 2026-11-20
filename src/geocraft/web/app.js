@@ -649,6 +649,7 @@ function setConnection(online) {
 async function initialize() {
   setupPathFields(); updateSummary();
   loadMap();
+  $("startup-help").hidden = true;
   try {
     const status = await api("/api/status", "GET", undefined, 20000);
     setConnection(true); $("version-label").textContent = `Version ${status.version || "1.0"}`;
@@ -1143,6 +1144,7 @@ document.querySelectorAll("[data-area]").forEach((button) => button.addEventList
   state.mapView = null; $("area-width").value = button.dataset.area; $("area-height").value = button.dataset.area; markDirty(); hidePreview();
 }));
 $("place-form").addEventListener("submit",searchPlaces);
+$("search-button").disabled = false;
 $("help-toggle").addEventListener("click", () => { $("help-panel").hidden = !$("help-panel").hidden; if (!$("help-panel").hidden) $("help-panel").scrollIntoView({behavior:"smooth",block:"nearest"}); });
 $("help-close").addEventListener("click", () => { $("help-panel").hidden = true; $("help-toggle").focus(); });
 $("new-project").addEventListener("click",newProject);
