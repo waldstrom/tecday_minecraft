@@ -427,6 +427,34 @@ class VoxelExtras:
             raise ValueError("Zu viele Detailblöcke. Bitte Gebiet verkleinern oder Blockgröße erhöhen.")
         self.count += chunk.put(key, block)
 
+    def merge(self, patch):
+        """Consume an independently rendered overlay. Later writes include air."""
+        if (self.width, self.height) != (patch.width, patch.height):
+            raise ValueError("Detailraster haben unterschiedliche Abmessungen.")
+        for position, incoming in patch.chunks.items():
+            current = self.chunks.get(position)
+            if self.max_blocks is not None and self.count + incoming.count > self.max_blocks:
+                cx, cz = position
+                for key, block in zip(*incoming.arrays()):
+                    self.set(cx * 16 + (key & 15), MIN_Y + (key >> 8),
+                             cz * 16 + ((key >> 4) & 15), block)
+            elif current is None:
+                self.chunks[position] = incoming
+                self.count += incoming.count
+            else:
+                before = current.count
+                if incoming.sparse is not None:
+                    items = incoming.sparse.items()
+                else:
+                    keys, values = incoming.arrays()
+                    items = zip(keys.tolist(), values.tolist())
+                for key, block in items:
+                    current.put(key, block)
+                self.count += current.count - before
+        self.clipped_vertical += patch.clipped_vertical
+        self.overflow_low = min(self.overflow_low, patch.overflow_low)
+        self.overflow_high = max(self.overflow_high, patch.overflow_high)
+
 
 def write_world(world_dir: Path, name: str, heights, surfaces, extras: VoxelExtras,
                 terrain_depth: int = 10, progress=None, cancelled=None, detail=None,

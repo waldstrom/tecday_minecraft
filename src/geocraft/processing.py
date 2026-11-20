@@ -898,6 +898,13 @@ def _triangles(polygon):
         yield points
 
 
+def _triangle_normal(a, b, c):
+    # Avoid allocating NumPy's general cross-product machinery per mesh face.
+    ux, uy, uz = (b - a).tolist()
+    vx, vy, vz = (c - a).tolist()
+    return uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx
+
+
 def _voxel_triangle(triangle, extras, bounds, resolution, zref, base_y, vertical_scale, block, cancelled,
                     color_materials=None, color_valid=None):
     import numpy as np
@@ -913,8 +920,8 @@ def _voxel_triangle(triangle, extras, bounds, resolution, zref, base_y, vertical
     p[:, 2], p[:, 1] = ((bounds[3] - p[:, 1]) / resolution + extras.z0,
                         base_y + (p[:, 2] - zref) / resolution * vertical_scale)
     a, b, c = p
-    normal = np.cross(b - a, c - a)
-    drop = int(np.argmax(np.abs(normal)))
+    normal = _triangle_normal(a, b, c)
+    drop = max(range(3), key=lambda axis: abs(normal[axis]))
     if abs(normal[drop]) < 1e-9:
         return
     keep = [i for i in range(3) if i != drop]
@@ -941,8 +948,24 @@ def _voxel_triangle(triangle, extras, bounds, resolution, zref, base_y, vertical
             set_block(*value, block)
     # Explicit edges close cracks along vertical corners and thin triangles.
     for start, end in ((a, b), (b, c), (c, a)):
-        length = float(np.max(np.abs(end - start)))
-        n = min(20000, max(1, int(math.ceil(length * 2))))
+        delta = end - start
+        length = max(abs(v) for v in delta.tolist())
+        n = min(20000, max(1, math.ceil(length * 2)))
+        if n <= 64:
+            # Most surveyed edges are short. Match linspace's step and exact
+            # endpoint without creating three arrays just to remove repeats.
+            x, y, z = start.tolist()
+            dx, dy, dz = (delta / n).tolist()
+            previous = None
+            for i in range(n):
+                cell = math.floor(x + i * dx), math.floor(y + i * dy), math.floor(z + i * dz)
+                if cell != previous:
+                    set_block(*cell, block)
+                    previous = cell
+            cell = tuple(map(math.floor, end))
+            if cell != previous:
+                set_block(*cell, block)
+            continue
         edge = np.floor(np.linspace(start, end, n + 1)).astype(np.int64)
         distinct = np.ones(len(edge), dtype=bool)
         distinct[1:] = np.any(edge[1:] != edge[:-1], axis=1)
@@ -983,9 +1006,13 @@ def building_footprint(geometry):
     return union_all(faces) if faces else Polygon()
 
 
+_UNRASTERIZED = object()
+
+
 def _add_building(feature, extras, elevation, bounds, resolution, zref, base_y, vertical_scale, warnings, cancelled,
                   color_materials=None, color_valid=None, *, facade_details=False,
-                  interior_details=True, seed=7139, decorations=None, terrain_depth=0, footprint_geom=None, mapped_layout=()):
+                  interior_details=True, seed=7139, decorations=None, terrain_depth=0, footprint_geom=None, mapped_layout=(),
+                  footprint_window=_UNRASTERIZED):
     import numpy as np
     from shapely.geometry import Polygon
     from .architecture import infer_building, decorate_footprint, decorate_vertical_wall
@@ -1037,8 +1064,8 @@ def _add_building(feature, extras, elevation, bounds, resolution, zref, base_y, 
             float(np.ptp(coords[:, 2])) > 1e-6)
         if surface_3d:
             for triangle in _triangles(polygon):
-                normal = np.cross(triangle[1] - triangle[0], triangle[2] - triangle[0])
-                roof = abs(normal[2]) > np.linalg.norm(normal[:2]) * .35
+                normal = _triangle_normal(*triangle)
+                roof = abs(normal[2]) > math.sqrt(normal[0] ** 2 + normal[1] ** 2) * .35
                 _voxel_triangle(triangle, extras, bounds, resolution, zref, base_y,
                                 vertical_scale, (_building_material(name, True) if roof else
                                                  grammar.cladding if facade_details else _building_material(name)),
@@ -1100,7 +1127,8 @@ def _add_building(feature, extras, elevation, bounds, resolution, zref, base_y, 
                 if decorations is not None:
                     decorations.update(stats)
     if shared_grammar is not None:
-        mask_result = _mask(footprint_geom, bounds, resolution, elevation.shape)
+        mask_result = (_mask(footprint_geom, bounds, resolution, elevation.shape)
+                       if footprint_window is _UNRASTERIZED else footprint_window)
         if mask_result is not None:
             rs, cs, mask = mask_result
             ground = float(np.median(elevation[rs, cs][mask]))
@@ -1624,6 +1652,19 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
             else:
                 features = _vector_features(list(paths.get(category, [])) + (generic if category != "buildings" else []),
                                             category, bounds, warnings, cancelled, generic)
+            if category == "buildings":
+                from .buildings import BuildingGrids, BuildingSettings, build_features
+                settings = BuildingSettings(
+                    bounds, resolution, zref, base_y, vertical_scale,
+                    project.get("facade_details", True) and detail_mode != "classic",
+                    detail_mode == "adventure", world_seed, depth,
+                )
+                grids = BuildingGrids(elevation, water_mask, photo_materials if color_roofs else None,
+                                      photo.valid if color_roofs else None)
+                build_features(features, settings, grids, layouts, extras, counts, warnings,
+                               tree_exclusion, protected, forest_mask, cancelled,
+                               lambda fraction, msg: progress(stage + 6 * fraction, msg))
+                continue
             for n, feature in enumerate(features):
                 if n % 100 == 0:
                     _check(cancelled)
@@ -1633,7 +1674,7 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
                 name = _class_name(feature, warnings, category)
                 attrs = feature["properties"]
                 rule = classify_feature(feature["layer"], attrs, geometry.geom_type)
-                if category != "semantics" and category != "buildings" and rule is not None and _matches_layer(feature["layer"], "semantics"):
+                if category != "semantics" and rule is not None and _matches_layer(feature["layer"], "semantics"):
                     continue
                 if category == "semantics":
                     if rule is None:
@@ -1707,30 +1748,7 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
                 if (category == "railways" and "verkehrsareal" in _normal(feature["layer"])
                         and name not in ("gleisareal", "railway yard", "railway_yard")):
                     continue
-                is_roof = category == "buildings" and geometry.has_z and _roof_layer(feature["layer"])
-                counts["building_roofs" if is_roof else category] += 1
-                if category == "buildings":
-                    footprint_geom = building_footprint(geometry)
-                    footprint = _mask(footprint_geom, bounds, resolution, (ny, nx))
-                    over_water = bool(footprint and np.mean(water_mask[footprint[0], footprint[1]][footprint[2]]) > .5)
-                    decoration_counts = Counter()
-                    counts["building_triangles"] += _add_building(feature, extras, elevation, bounds, resolution,
-                                                                  zref, base_y, vertical_scale, warnings, cancelled,
-                                                                  photo_materials if color_roofs else None,
-                                                                  photo.valid if color_roofs else None,
-                                                                  facade_details=project.get("facade_details", True)
-                                                                  and detail_mode != "classic",
-                                                                  interior_details=detail_mode == "adventure" and not over_water,
-                                                                  seed=world_seed, decorations=decoration_counts,
-                                                                  terrain_depth=depth, footprint_geom=footprint_geom,
-                                                                  mapped_layout=layouts.for_building(footprint_geom) if layouts.features and not is_roof else ())
-                    counts.update(decoration_counts)
-                    if footprint:
-                        rs, cs, mask = footprint
-                        tree_exclusion[rs, cs][mask] = True
-                        protected[rs, cs][mask] = True
-                        forest_mask[rs, cs][mask] = False
-                    continue
+                counts[category] += 1
                 geometry = force_2d(geometry)
                 if not geometry.is_valid:
                     geometry = make_valid(geometry)

@@ -1,6 +1,6 @@
 {
   "name": "GeoCraft Studio",
-  "version": "1.3.4",
+  "version": "1.3.5",
   "created_date": "2026-11-19",
   "files": [
     {
@@ -35,8 +35,8 @@
     },
     {
       "path": "README.md",
-      "sha256": "fb8dfa7a2ac03a2a129d185c93f31aa8442603b6a3aee0f4b21c02053769f551",
-      "bytes": 26663
+      "sha256": "ffe498c0b5d960276c9abfd380e35336113a2f5e06c195c387f952fc78fd54a3",
+      "bytes": 27127
     },
     {
       "path": "START_HIER.txt",
@@ -125,7 +125,7 @@
     },
     {
       "path": "pyproject.toml",
-      "sha256": "bae4beb7dd02ba30ef7ce52a3b91f406e097706cbb43264043842645f8d8c17e",
+      "sha256": "2c5f29b29796331da5b7fe5eb2f8f17b16daa97881f9d7c939a39c7ea2e758f3",
       "bytes": 1046
     },
     {
@@ -170,7 +170,7 @@
     },
     {
       "path": "src/geocraft/__init__.py",
-      "sha256": "5890a9151f90f8091f4b9439356c72ecb868d16fce89d86c070e8272d92fa556",
+      "sha256": "1dd05dd035fa682d30414ddef546d150cdf740a6dc05306c46f49891acd30448",
       "bytes": 104
     },
     {
@@ -192,6 +192,11 @@
       "path": "src/geocraft/bedrock.py",
       "sha256": "4275856f730bf8f9d77f6128f41d407c6d88bc1cc833c25cd73c64981c05a3eb",
       "bytes": 21292
+    },
+    {
+      "path": "src/geocraft/buildings.py",
+      "sha256": "28f44bd319f76edbfade3e4027ea6f49981c7465c74b6efb12ea77fd026943ef",
+      "bytes": 7864
     },
     {
       "path": "src/geocraft/catalog.py",
@@ -230,8 +235,8 @@
     },
     {
       "path": "src/geocraft/minecraft.py",
-      "sha256": "104783f4bc2a8b940cf101aaa55d6beee30fe243d443549ee5e968ffdc05a934",
-      "bytes": 18683
+      "sha256": "416606de9b07228b000a2732070341e13c4c336c5b27fe342b5d9071effb4e60",
+      "bytes": 20135
     },
     {
       "path": "src/geocraft/models.py",
@@ -260,8 +265,8 @@
     },
     {
       "path": "src/geocraft/processing.py",
-      "sha256": "3ef34b387c7cd05c861d6943667006d007e9383a39699309b5922274a4e0bd4f",
-      "bytes": 120325
+      "sha256": "17e1ed37fae48391895656aaac4b85442aeb2e3d5bc967e6f62fd4925d17c05b",
+      "bytes": 120263
     },
     {
       "path": "src/geocraft/project_maps.py",
@@ -397,6 +402,11 @@
       "path": "tests/test_orthophoto.py",
       "sha256": "a1bbb1ce5c758d3e499edd385dad7d85f0269b23f9b5ad6e47a486ea0e9b79ab",
       "bytes": 15741
+    },
+    {
+      "path": "tests/test_parallel_buildings.py",
+      "sha256": "1531e35bda61c3027bac798b4cc02aaf108ac6e7bfaf08ca91761738fdb88dec",
+      "bytes": 4786
     },
     {
       "path": "tests/test_processing.py",
