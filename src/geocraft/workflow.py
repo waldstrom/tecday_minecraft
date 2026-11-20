@@ -9,14 +9,14 @@ from pathlib import Path
 
 def semantic_extent_warning(project: dict) -> str | None:
     """Warn early when optional identify queries exceed their safe AOI limit."""
-    if project.get("demo") or not project.get("semantic_sources"):
+    if project.get("demo") or not any(s != "osm_waterways" for s in project.get("semantic_sources", [])):
         return None
     from .semantic_sources import MAX_AOI_METRES
     x_min, y_min, x_max, y_max = project["bbox_lv95"]
     if max(x_max - x_min, y_max - y_min) <= MAX_AOI_METRES:
         return None
     return (
-        f"Zusätzliche thematische Vektorquellen übersprungen: Ausschnitt größer als "
+        f"Amtliche Zusatzabfragen übersprungen: Ausschnitt größer als "
         f"{MAX_AOI_METRES} m. Die Minecraft-Welten werden ohne diese optionalen "
         "Objekte erstellt; für die Zusatzquellen ein kleineres Gebiet wählen."
     )
@@ -60,6 +60,42 @@ def _building_tile_footprint(receipt: dict):
     if not all(math.isfinite(v) for v in (x0, y0, x1, y1)) or x1 <= x0 or y1 <= y0:
         return None
     return box(x0, y0, x1, y1)
+
+
+def _reusable_buildings(project, paths, receipts):
+    """Check both the tile footprint and real building geometry at the requested location."""
+    from contextlib import closing
+    from shapely.geometry import box
+    from shapely.ops import unary_union
+    from .processing import _vector_features
+
+    bounds = project["bbox_lv95"]
+    aoi = box(*bounds)
+    tiles, matching = [], []
+    has_tile, unverified_tile = False, False
+    for path in paths:
+        receipt = _source_receipt(path, receipts)
+        official = receipt.get("dataset") == "buildings"
+        footprint = _building_tile_footprint(receipt) if official else None
+        if footprint is not None and not footprint.intersects(aoi):
+            continue
+        if official:
+            has_tile = True
+            if footprint is None:
+                unverified_tile = True
+            else:
+                tiles.append(footprint)
+        # An old project or a manual reference may have no surviving receipt.
+        # Query its spatial index rather than counting an existing path as coverage.
+        with closing(_vector_features([path], "buildings", bounds, [], None,
+                                      project.get("paths", {}).get("tlm", []),
+                                      overview=True, footprints_only=True)) as features:
+            if any(f["geometry"].geom_type in ("Polygon", "MultiPolygon", "GeometryCollection")
+                   and not f["geometry"].is_empty for f in features):
+                matching.append(path)
+    if has_tile and (unverified_tile or not tiles or not unary_union(tiles).buffer(.01).covers(aoi)):
+        return []
+    return matching
 
 
 def reusable_sources(project: dict) -> dict[str, list[str]]:
@@ -118,23 +154,7 @@ def reusable_sources(project: dict) -> dict[str, list[str]]:
                 # Do not silently replace it with an unrequested download.
                 pass
         if valid and dataset == "buildings":
-            from shapely.geometry import box
-            from shapely.ops import unary_union
-            tiles = []
-            has_downloaded_tiles = False
-            for path in valid:
-                receipt = _source_receipt(path, receipts)
-                if receipt.get("dataset") != "buildings":
-                    continue  # A manually supplied file has no known tile scope.
-                has_downloaded_tiles = True
-                footprint = _building_tile_footprint(receipt)
-                if footprint is None:
-                    tiles = []
-                    break
-                tiles.append(footprint)
-            if has_downloaded_tiles and (
-                    not tiles or not unary_union(tiles).buffer(.01).covers(box(*project["bbox_lv95"]))):
-                valid = []
+            valid = _reusable_buildings(project, valid, receipts)
         if valid:
             result[dataset] = valid
     # A referenced TLM is also useful when the checkbox is off: existing files
@@ -160,6 +180,11 @@ def plan_project(project: dict, *, reuse_local=True) -> dict:
     if warning:
         plan.setdefault("warnings", []).append(warning)
     plan["local_sources"] = reused
+    if "buildings" in reused:
+        plan["building_coverage_checked"] = True
+    elif reuse_local and "buildings" in datasets and project.get("paths", {}).get("buildings"):
+        plan.setdefault("warnings", []).insert(0, "Die verknüpften Gebäudedateien liefern keine "
+            "bestätigte Abdeckung für diesen Ausschnitt. Der Datenplan sucht passende swissBUILDINGS3D-Kacheln.")
     plan.setdefault("dataset_status", {}).update({
         key: {"status": "local", "asset_count": 0, "path_count": len(paths)}
         for key, paths in reused.items()
@@ -172,8 +197,8 @@ def workflow_assets(project: dict, options: dict, progress) -> tuple[dict, list[
     """Create a fresh plan unless the user selected exact reviewed asset IDs."""
     progress(1, "Vorhandene Dateien prüfen und Datenplan erstellen")
     selected_ids = options.get("asset_ids", [])
-    reused = reusable_sources(project) if options.get("reuse_local", True) else {}
     if "asset_ids" in options:
+        reused = reusable_sources(project) if options.get("reuse_local", True) else {}
         # An explicitly reviewed empty list means "download nothing".
         # Missing asset_ids means automatic planning.
         plan = project.get("plan") or {}
@@ -183,6 +208,7 @@ def workflow_assets(project: dict, options: dict, progress) -> tuple[dict, list[
         assets = [by_id[key] for key in dict.fromkeys(selected_ids)]
     else:
         plan = plan_project(project, reuse_local=options.get("reuse_local", True))
+        reused = plan["local_sources"]
         assets = plan.get("assets", [])
     assets = [a for a in assets if a.get("dataset") not in reused]
     omitted = [a for a in assets if a.get("requires_confirmation")
@@ -214,29 +240,63 @@ def prepare_semantic_sources(project: dict, data_dir: Path, *, reuse_local=True,
     warning = semantic_extent_warning(project)
     if warning:
         progress(47, warning)
-        return {"path": None, "sources": [], "warnings": [warning],
-                "feature_count": 0, "skipped": True}
+        selections = [key for key in selections if key == "osm_waterways"]
+        if not selections:
+            return {"path": None, "sources": [], "warnings": [warning],
+                    "feature_count": 0, "skipped": True}
     key = hashlib.sha256(json.dumps({"bbox": project["bbox_lv95"],
         "sources": sorted(selections), "schema": 1}, sort_keys=True).encode()).hexdigest()[:20]
     directory = Path(data_dir) / "semantics"
     directory.mkdir(parents=True, exist_ok=True)
     target = directory / f"aoi-{key}.geojson"
-    if reuse_local and target.is_file():
-        payload = json.loads(target.read_text(encoding="utf-8"))
+    cached = {}
+    if target.is_file():
+        try:
+            cached = json.loads(target.read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            pass
+    records = {r["id"]: r for r in cached.get("sources", [])}
+    pending = [key for key in selections if not reuse_local or
+               records.get(key, {}).get("status") not in ("available", "possibly_truncated")]
+    if not pending:
         progress(50, "Gespeicherte thematische Geodaten wiederverwenden")
-        return {"path": str(target), "sources": payload.get("sources", []),
-                "warnings": payload.get("warnings", []), "feature_count": len(payload.get("features", [])),
-                "reused": True}
+        messages = list(cached.get("warnings", []))
+        if warning and warning not in messages:
+            messages.append(warning)
+        return {"path": str(target), "sources": cached["sources"], "warnings": messages,
+                "feature_count": len(cached.get("features", [])), "reused": True}
     from .semantic_sources import fetch_semantic_features
-    progress(47, "Thematische Schweizer Geodaten für den Ausschnitt abrufen")
-    response = fetch_semantic_features(project["bbox_lv95"], selections, cancelled=cancelled)
+    progress(47, "Thematische Geodaten für den Ausschnitt abrufen")
+    response = fetch_semantic_features(project["bbox_lv95"], pending, cancelled=cancelled)
+    keep = set(selections) - set(pending)
+    for i, record in enumerate(response["sources"]):
+        key = record["id"]
+        if record["status"] == "unavailable" and records.get(key, {}).get("status") in ("available", "possibly_truncated"):
+            keep.add(key)
+            response["sources"][i] = records[key]
+            response["warnings"].append(f"{record['title']}: gespeicherter Stand vom {records[key].get('fetched_at', '?')} verwendet.")
+    response["sources"].extend(records[key] for key in selections if key not in pending)
+    response["features"]["features"].extend(f for f in cached.get("features", [])
+        if f.get("properties", {}).get("_semantic_source") in keep)
+    if warning:
+        response["warnings"].append(warning)
     collection = dict(response["features"])
     collection.update(sources=response.get("sources", []), warnings=response.get("warnings", []),
                       bbox_lv95=project["bbox_lv95"], selected_sources=selections)
     if cancelled():
         raise InterruptedError("Verarbeitung abgebrochen.")
-    temporary = target.with_suffix(".part")
-    temporary.write_text(json.dumps(collection, ensure_ascii=False, allow_nan=False), encoding="utf-8")
-    temporary.replace(target)
+    from tempfile import NamedTemporaryFile
+    with NamedTemporaryFile(dir=directory, suffix=".part", mode="w", encoding="utf-8", delete=False) as out:
+        temporary = Path(out.name)
+        try:
+            json.dump(collection, out, ensure_ascii=False, allow_nan=False)
+        except BaseException:
+            out.close()
+            temporary.unlink(missing_ok=True)
+            raise
+    try:
+        temporary.replace(target)
+    finally:
+        temporary.unlink(missing_ok=True)
     return {"path": str(target), "sources": collection["sources"], "warnings": collection["warnings"],
             "feature_count": len(collection.get("features", [])), "reused": False}

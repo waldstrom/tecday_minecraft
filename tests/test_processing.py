@@ -147,3 +147,16 @@ def test_constrained_triangulation_preserves_concave_area_and_holes():
     triangles = list(_triangles(courtyard))
     area = sum(np.linalg.norm(np.cross(t[1]-t[0],t[2]-t[0]))/2 for t in triangles)
     assert area == pytest.approx(84)
+
+
+def test_offline_export_reports_missing_selected_buildings_even_with_other_vectors(tmp_path):
+    import geopandas as gpd
+    raster = tmp_path / "terrain.tif"
+    dem(raster)
+    wet = tmp_path / "water.gpkg"
+    gpd.GeoDataFrame({"type": ["lake"]}, geometry=[box(2630000,1268000,2630010,1268010)],
+                     crs=2056).to_file(wet,layer="water",driver="GPKG")
+    result = process_project(config(datasets=["buildings"], paths={"dem":[str(raster)], "water":[str(wet)]}),
+                             tmp_path/"data",tmp_path/"out")
+    assert result["features"]["water"] and not result["features"].get("building_triangles")
+    assert result["warnings"][0].startswith("Keine 3D-Gebäude")

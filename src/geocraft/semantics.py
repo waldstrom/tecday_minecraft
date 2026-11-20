@@ -127,6 +127,22 @@ def _code(value, domain):
 def classify_feature(layer, properties, geometry_type=None):
     """Return a verified semantic rule; unknown numeric schemas return None."""
     source = _get(properties, "_semantic_source")
+    if source == "osm_waterways":
+        kind = properties.get("_osm_kind")
+        if kind == "surface_water":
+            return _rule(kind, "water", 80, "water")
+        if kind in ("road_bridge", "rail_bridge", "road_tunnel", "rail_tunnel", "culvert"):
+            rail = kind.startswith("rail")
+            minor = properties.get("highway") in ("steps", "footway", "path", "cycleway", "pedestrian")
+            try:
+                width = float(str(properties.get("width")).removesuffix(" m"))
+                if not math.isfinite(width):
+                    raise ValueError
+            except (TypeError, ValueError):
+                width = 2 if minor or kind == "culvert" else 3 if rail else 6
+            return _rule(kind, "gravel" if rail else "cobblestone", 100, "railways" if rail else "structures",
+                         buffer_m=max(.6, min(12., width / 2)), preserve_z=True)
+        return None
     if source in ("wetlands", "dry_grasslands", "public_transport"):
         from .semantic_sources import SEMANTIC_SOURCES
         spec = SEMANTIC_SOURCES[source]
@@ -193,9 +209,9 @@ def classify_feature(layer, properties, geometry_type=None):
         railway = known == "TLM_EISENBAHN"
         domain = RAIL_STRUCTURE if railway else ROAD_STRUCTURE
         structure = _code(_get(properties, "KUNSTBAUTE_TXT", "KUNSTBAUTE"), domain)
-        tunnels = (800, 900, 1000) if railway else (1000, 1100, 1200, 1400)
+        tunnels = (800, 900) if railway else (1000, 1100, 1200)
         bridges = (200, 300, 500) if railway else (200, 300, 400, 450, 600)
-        if structure in tunnels or (not railway and code in (4, 13, 14, 19, 23)):
+        if structure == (1000 if railway else 1400) or (not railway and code in (4, 13, 14, 19, 23)):
             return _rule("underground_or_virtual", "stone", 0, skip=True)
         if railway:
             base = _rule("railway", "gravel", 95, "railways", buffer_m=1.25)
@@ -206,6 +222,8 @@ def classify_feature(layer, properties, geometry_type=None):
             path = code in (15, 16, 17, 18, 22)
             material = "dirt_path" if path and natural != 100 else "gravel" if natural == 200 else "gray_concrete"
             base = _rule("path" if path else "road", material, 90, "roads", buffer_m=widths.get(code, 3) / 2)
+        if structure in tunnels:
+            return replace(base, class_name="rail_tunnel" if railway else "road_tunnel", preserve_z=True)
         if structure in bridges:
             return replace(base, class_name="rail_bridge" if railway else "road_bridge", priority=100, preserve_z=True)
         if not railway and structure == 1300:

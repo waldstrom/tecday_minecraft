@@ -129,6 +129,11 @@ SOURCE_REGISTRY = (
         collection="ch.bafu.bundesinventare-bln", license_url=OGD_BY,
         product_url="https://data.geo.admin.ch/api/stac/v1/collections/ch.bafu.bundesinventare-bln",
         map_layer="ch.bafu.bundesinventare-bln"),
+    _source("osm_waterways", "Gewässerflächen und Querungen", "Natur und Umwelt",
+        "OSM-Flussufer und Seen mit Inseln, Brücken über Wasser, Tunnel, Durchlässe und kartierte Innenräume.",
+        "Wasserblöcke und passierbare Bauwerke", access="aoi", semantic_source="osm_waterways",
+        provider="OpenStreetMap contributors", attribution="© OpenStreetMap contributors, ODbL",
+        license_url="https://www.openstreetmap.org/copyright", product_url="https://www.openstreetmap.org"),
     _source("wetlands", "Flachmoore von nationaler Bedeutung", "Natur und Umwelt",
         "Räumlich begrenzte Vektorabfrage der echten Inventarflächen. Moorboden ergänzt die Landschaft; "
         "keine Umwandlung des ganzen Schutzgebiets in Wasser.",

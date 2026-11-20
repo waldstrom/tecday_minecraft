@@ -1,5 +1,21 @@
 # Prüfstand der ausgelieferten Version
 
+## KKL Luzern und Höhenprüfung in 1.3.2
+
+Das gemeldete Gebiet reicht in LV95 von (2665527,8; 1210952,7) bis (2666551,8; 1211976,7). Zwei lokal verknüpfte Olten-FileGDBs ohne Downloadnachweis reproduzierten den Fehler. Die frühere Planung meldete beide als wiederverwendbar. Die korrigierte Planung fordert für dieses Gebiet die offizielle Kachel 1150-41 an.
+
+Die GDAL-Python-Bindings und der GDAL-C-Leser fanden im Ausschnitt jeweils 1011 Baukörper und 2528 Dachobjekte. Das exportierte KKL (EGID 190093984) wurde auf einem 16-m-Raster innerhalb des Grundrisses kontrolliert. An allen 39 Prüfpunkten entspricht die oberste belegte Blockhöhe der aus den vermessenen Dachflächen berechneten Rasterhöhe. Die Dächer liegen dort 21 bis 25 Blöcke über dem Gelände. Java und Bedrock enthalten an den geprüften Positionen das jeweilige Dachmaterial.
+
+Regressionstests prüfen kartierte Obergeschosse einschließlich Treppen und Kopffreiheit für Häuser, Werkstätten und Kapellen. Ein Tal mit tiefem Flussbett und Tunnel löst eine erneute Höhenanpassung aus. In den gespeicherten Chunks bleibt jede geprüfte Tunnelspalte unter dem Fluss durchgängig begehbar.
+
+## Gewässerprüfung in 1.3.1
+
+Olten, derselbe 4096 × 4096 m große Ausschnitt bei 1 m pro Block. Die Schweizer Overpass-Abfrage lieferte 274 Geometrien einschließlich der Aare-Ufer und ihrer Inseln. Die Anzahl der Wasserspalten im Ausschnitt stieg von 52.191 auf 675.077.
+
+Die unabhängige Stichprobe liegt auf einem 48-m-Raster im OSM-Aarepolygon (Relation 407984), mindestens 8 m vom Ufer und 15 m von Brücken entfernt. In 1.3.0 enthielten 0 von 168 Stellen auf Geländehöhe Wasser. In 1.3.1 enthielten 168 von 168 Stellen in den Anvil-Regionen und in der Bedrock-LevelDB den Block `minecraft:water`. An der Bahnhofbrücke lagen bei X=−212, Z=−71 Wasser auf Y=−47, Luft auf Y=−46 und das Deck auf Y=−37.
+
+Der Olten-Export nutzt ein abgeleitetes Tiefenmodell. Der OSM-Datenausschnitt enthielt eine kartierte Innentür und keine Raumgrundrisse. Die Offline-Tests decken kartierte Zimmer mit Ebenenangaben, geteilte Uferpolygone, trockene Inseln, wasserführende Durchlässe und zusammenhängende Tunnel unter einem Flussbett ab.
+
 ## GeoCraft Studio 1.3.0
 
 Vergleichsbasis ist der Stand nach PR #3 auf `main` (`8bb04d2`). Die Prüfungen für 1.3 wurden unter Linux mit Python 3.12 durchgeführt.

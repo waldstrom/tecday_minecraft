@@ -91,6 +91,7 @@ JUNGLE_LEAVES = _detail_block("jungle_leaves",
 BIRCH_LOG = _detail_block("birch_log", {"axis": "y"}, (201, 197, 171))
 BIRCH_LEAVES = _detail_block("birch_leaves",
     {"distance": "1", "persistent": "true", "waterlogged": "false"}, (105, 147, 67))
+RAIL_NS = 20
 RAIL_EW = _detail_block("rail", {"shape": "east_west", "waterlogged": "false"}, (138, 127, 107))
 COAL_ORE = _detail_block("coal_ore", {}, (91, 90, 88))
 IRON_ORE = _detail_block("iron_ore", {}, (149, 125, 107))
@@ -402,14 +403,17 @@ class VoxelExtras:
         self.clipped_vertical = 0
         self.overflow_low, self.overflow_high = MAX_Y, MIN_Y
 
+    def record_vertical_overflow(self, y):
+        self.clipped_vertical += 1
+        self.overflow_low = min(self.overflow_low, y)
+        self.overflow_high = max(self.overflow_high, y)
+
     def set(self, x: int, y: int, z: int, block: int):
         x, y, z = int(x), int(y), int(z)
         if not (self.x0 <= x < self.x0 + self.width and self.z0 <= z < self.z0 + self.height):
             return
         if not (MIN_Y <= y <= MAX_Y):
-            self.clipped_vertical += 1
-            self.overflow_low = min(self.overflow_low, y)
-            self.overflow_high = max(self.overflow_high, y)
+            self.record_vertical_overflow(y)
             return
         key = ((y - MIN_Y) << 8) | ((z & 15) << 4) | (x & 15)
         position = (x // 16, z // 16)

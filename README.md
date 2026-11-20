@@ -28,7 +28,17 @@ Bedrock und Java verwenden denselben berechneten Chunk. Wer nur die Unterrichtsw
 
 **Vorhandene Windows-Installation aktualisieren**
 
-Dashboard schließen, die Programmdateien der neuen Version in den bisherigen Projektordner übernehmen, dann **Update_Environment.bat** und **Start_Dashboard.bat** ausführen. Im bisherigen Projekt lassen sich die verknüpften Kacheln mit **Nur vorhandene Daten verarbeiten** sofort wiederverwenden.
+Dashboard schließen, die Programmdateien der neuen Version in den bisherigen Projektordner übernehmen, dann **Update_Environment.bat** und **Start_Dashboard.bat** ausführen. Im bisherigen Projekt **Gewässer, Brücken und Tunnel** aktivieren und einmal **Daten laden & Welt erzeugen** wählen. Vorhandene Raster bleiben wiederverwendbar. Weitere Exporte desselben Ausschnitts können **Nur vorhandene Daten verarbeiten** verwenden.
+
+### Gebäudedaten nach einem Ortswechsel in 1.3.2
+
+**Daten laden & Welt erzeugen** prüft, ob die verknüpften Gebäudedateien im neuen Ausschnitt tatsächlich Gebäude enthalten. Alte Downloadpläne mit ungeprüften lokalen Gebäuden werden beim Start verworfen. Für den Ausschnitt am KKL Luzern wird die swissBUILDINGS3D-Kachel **1150-41** angeboten. Die bisherigen lokalen Dateien bleiben für ihre ursprünglichen Projekte erhalten. Meldungen zur Lebensraumkarte betreffen die Bodenbedeckung. Bleiben im Export die 3D-Gebäude aus, weist GeoCraft separat darauf hin.
+
+### Aare, Brücken und Tunnel in 1.3.1
+
+OSM-Uferpolygone legen die Wasserfläche auch dort fest, wo die Lebensraumkarte keine Daten enthält. Luftbildfarben, Straßen und Bahn können die Wasserfläche nicht übermalen. Inseln bleiben ausgespart. Brückendecks liegen über dem Wasser. swissTLM3D hat bei deckungsgleichen Trassen Vorrang.
+
+Kartierte Straßen- und Bahntunnel erhalten einen begehbaren Querschnitt, Durchlässe führen Wasser. Ohne vermessene Höhe wird die Lage unter dem Gelände und unter Flussbetten abgeleitet. Im Abenteuermodus ergänzen kartierte Räume, Gänge, Wände und Türen den Innenausbau innerhalb der passenden Gebäudehülle und Etage. Wo Innenraumdaten fehlen, greift der prozedurale Ausbau. Die exportierte Quellenliste enthält die Herkunft und Lizenz der verwendeten Geometrien.
 
 ## Schweizer Adventure-Welten
 

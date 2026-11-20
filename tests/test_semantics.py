@@ -48,9 +48,9 @@ def test_road_surface_width_and_layer_specific_tunnel_codes():
     assert classify("TLM_STRASSE", 16, BELAGSART=200).material == "minecraft:dirt_path"
     assert classify("TLM_STRASSE", 9).buffer_m > classify("TLM_STRASSE", 16).buffer_m
     assert classify("TLM_STRASSE", 9, KUNSTBAUTE=200).preserve_z
-    assert classify("TLM_STRASSE", 9, KUNSTBAUTE=1000).skip
+    assert classify("TLM_STRASSE", 9, KUNSTBAUTE=1000).class_name == "road_tunnel"
     assert not classify("TLM_STRASSE", 9, KUNSTBAUTE=800).skip
-    assert classify("TLM_EISENBAHN", 0, KUNSTBAUTE=800).skip
+    assert classify("TLM_EISENBAHN", 0, KUNSTBAUTE=800).class_name == "rail_tunnel"
     assert classify("TLM_EISENBAHN", 0, KUNSTBAUTE=500).preserve_z
 
 
@@ -86,8 +86,8 @@ def test_qualified_tlm_road_layer_reaches_semantic_vector_reader(tmp_path):
     features = list(_vector_features([path], "semantics", bounds, [], lambda: False, [path]))
     assert len(features) == 1
     assert features[0]["layer"] == layer
-    # A tunnel must be skipped instead of being painted on the ground as a road.
-    assert classify_feature(features[0]["layer"], features[0]["properties"]).skip
+    # The route must go to the underground writer.
+    assert classify_feature(features[0]["layer"], features[0]["properties"]).class_name == "road_tunnel"
 
 
 def test_symbolic_wall_height_creates_blocks_above_ground_only():

@@ -290,7 +290,9 @@ def download_vegetation_window(asset, destination: Path, *, progress=None, cance
                            compress="deflate", predictor=3) as output:
             for index, tile in enumerate(tiles, 1):
                 _check(cancelled)
-                chunk = np.load(directory / (tile.key + ".npy"), mmap_mode="r", allow_pickle=False)
+                # Each tile is at most 4 MiB. A live memory map prevents Windows from
+                # removing the verified cache after the last tile has been written.
+                chunk = np.load(directory / (tile.key + ".npy"), allow_pickle=False)
                 valid_count += int(np.count_nonzero(chunk != -9999))
                 output.write(chunk, 1, window=Window(tile.col, tile.row, tile.width, tile.height))
                 if progress and (index % 4 == 0 or index == len(tiles)):
