@@ -38,6 +38,11 @@ jobs:
         run: |
           node --check src/geocraft/web/app.js
           node tests/frontend_geometry.cjs
+          node tests/browser_worldgen.mjs
+          node --check dist/core.js
+          node --check dist/formats.js
+          node --check dist/worker.js
+          node --check dist/app.js
       - name: Run offline tests
         shell: bash -el {0}
         run: python -m pytest -q
