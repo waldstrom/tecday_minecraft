@@ -843,6 +843,7 @@ def _add_bridge(feature, rule, extras, heights, surfaces, bounds, resolution,
                 if wet and water_piers is not None:
                     water_piers.add((iz, ix))
             made += 1
+        along_x = abs(samples[-1][1] - samples[0][1]) >= abs(samples[-1][2] - samples[0][2])
         # Stage all deck/air blocks before any rail or parapet. Otherwise a
         # neighbouring sample would erase the previously written track.
         for (x, z), (y, perimeter) in deck_columns.items():
@@ -856,12 +857,14 @@ def _add_bridge(feature, rule, extras, heights, surfaces, bounds, resolution,
         for (x, z), (y, perimeter) in deck_columns.items():
             if perimeter and detail > 0 and (detail >= 2 or (x + z) % 2 == 0):
                 extras.set(x, y + 1, z, STONE_BRICKS)
-                if detail >= 2:
-                    interval = {2: 14, 3: 9, 4: 5}[detail]
-                    if (x + z) % interval == 0:
-                        extras.set(x, y + 2, z, SEA_LANTERN)
-                    if detail >= 3:
-                        extras.set(x, y - 1, z, BRICKS if (x + z) % 4 else GLOWSTONE)
+            if detail >= 2 and (perimeter or radius == 1):
+                along = x if along_x else z
+                interval = {2: 14, 3: 9, 4: 5}[detail]
+                if detail >= 3:
+                    extras.set(x, y - 1, z, BRICKS if along % 4 else GLOWSTONE)
+                if along % interval == 0:
+                    # Narrow footbridges receive flush lights to preserve headroom.
+                    extras.set(x, y + 2 if perimeter else y, z, SEA_LANTERN)
         for (x, z), (y, rail) in rail_cells.items():
             if (x, z) in deck_columns:
                 extras.set(x, deck_columns[(x, z)][0] + 1, z, rail)

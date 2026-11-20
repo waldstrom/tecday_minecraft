@@ -128,6 +128,8 @@ def world_floor(heights, surfaces, terrain_depth, detail: DetailSettings | None)
 
     if detail is not None and detail.floors is not None:
         return int(detail.floors.min())
+    if detail is not None and detail.full_depth:
+        return MIN_Y
     floor = int(np.min(heights)) - int(terrain_depth)
     if detail is not None and detail.water_depths is not None:
         wet = (np.asarray(surfaces) == WATER)

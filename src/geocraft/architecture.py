@@ -70,7 +70,7 @@ def stair_flight(interior, height):
     return []
 
 
-def build_stairs(extras, window, interior, ceilings, floors, height, roof):
+def build_stairs(extras, window, interior, ceilings, floors, height, roof, custom_layout):
     """A continuous spiral with a landing at each storey, or a narrow straight flight."""
     import numpy as np
 
@@ -78,7 +78,7 @@ def build_stairs(extras, window, interior, ceilings, floors, height, roof):
         return 0
     rs, cs, _ = window
     usable = interior if ceilings is None else interior & (ceilings >= floors[-1] + 3)
-    if min(usable.shape) >= 5:
+    if custom_layout and min(usable.shape) >= 5:
         squares = np.lib.stride_tricks.sliding_window_view(usable, (5, 5))
         starts = np.flatnonzero(squares.all(axis=(-2, -1)))
         if starts.size:
@@ -98,11 +98,26 @@ def build_stairs(extras, window, interior, ceilings, floors, height, roof):
                     for dy in (1, 2):
                         extras.set(x + dx + ax, y + dy, z + dz + az, AIR)
             return floors[-1] - floors[0]
+    # A 2 × 2 core can serve a narrow footprint where a whole flight cannot fit.
+    if min(usable.shape) >= 2 and not stair_flight(usable, height):
+        small = np.lib.stride_tricks.sliding_window_view(usable, (2, 2))
+        starts = np.flatnonzero(small.all(axis=(-2, -1)))
+        if starts.size:
+            r, c = np.unravel_index(starts[0], small.shape[:2])
+            ring = ((0, 0), (1, 0), (1, 1), (0, 1))
+            for step, y in enumerate(range(floors[0], floors[-1] + 1)):
+                dx, dz = ring[step % 4]
+                x, z = extras.x0 + cs.start + int(c) + dx, extras.z0 + rs.start + int(r) + dz
+                extras.set(x, y, z, STONE_BRICKS)
+                ceiling = roof if ceilings is None else ceilings[r + dz, c + dx]
+                for yy in range(y + 1, min(y + 4, ceiling)):
+                    extras.set(x, yy, z, AIR)
+            return floors[-1] - floors[0]
     stairs = 0
     for index, (level, upper) in enumerate(zip(floors, floors[1:])):
         usable = interior if ceilings is None else interior & (ceilings >= upper + 3)
         flight = stair_flight(usable, height)
-        reverse = index % 2
+        reverse = custom_layout and index % 2
         if reverse:
             flight.reverse()
         for step, (r, c, ar, ac) in enumerate(flight, start=1):
@@ -265,7 +280,8 @@ def decorate_footprint(extras, window, ground_y, roof_y, grammar: BuildingGramma
     if create_rooms:
         # Actual full-block stairs make the upper floors reachable in Survival
         # without relying on unsupported block entities or command blocks.
-        stairs = build_stairs(extras, window, interior, ceilings, floors[:built_storeys], floor_height, roof_y)
+        stairs = build_stairs(extras, window, interior, ceilings, floors[:built_storeys], floor_height,
+                              roof_y, options.custom_storeys)
         # A discoverable cellar/grotto, carved below smaller buildings, with a
         # six-block descending walk and an illuminated playable chamber.
         if (terrain_depth >= 12 and ground_y - 7 >= MIN_Y and
