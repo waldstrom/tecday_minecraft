@@ -1,6 +1,6 @@
 {
   "name": "GeoCraft Studio",
-  "version": "1.3.2",
+  "version": "1.3.3",
   "created_date": "2026-11-19",
   "files": [
     {
@@ -125,7 +125,7 @@
     },
     {
       "path": "pyproject.toml",
-      "sha256": "560db35a4848a3f1a0a69e60dfde240732d93bbcf6627974fb01885a1c736ba6",
+      "sha256": "653d523b10d81821b849aa565b3803d03d7c24b80109059d1f3bd59279874432",
       "bytes": 1046
     },
     {
@@ -155,8 +155,8 @@
     },
     {
       "path": "scripts/install.ps1",
-      "sha256": "e34010a238c8c273463c96cd2c59118575baaaa5ac7308e5f4c196bd83f9f921",
-      "bytes": 2172
+      "sha256": "eccbb3cabc41b7e832fcb6093b48e00036921297cdaa0c5754980320736719e4",
+      "bytes": 2408
     },
     {
       "path": "scripts/start.ps1",
@@ -170,7 +170,7 @@
     },
     {
       "path": "src/geocraft/__init__.py",
-      "sha256": "521415c0d078982f7ade8e2f3e13d6ec23d88a4f58cb92dbfbe3016580b78f3f",
+      "sha256": "58df243c83e845f0ffd38c217544de4b050456eccd5a9ed3da9955a4a8c000d8",
       "bytes": 104
     },
     {
@@ -437,6 +437,11 @@
       "path": "tests/test_webgis_workflow.py",
       "sha256": "c326c173e7df1816e8b7e386e66611bb8c22b56052a3b7ccdd6b0b52e0455e7f",
       "bytes": 24334
+    },
+    {
+      "path": "tests/test_windows_installer.py",
+      "sha256": "24635c74e328cc9f4e303e14ec65471d7e835aee7dbb8cded60f677d52126233",
+      "bytes": 2886
     }
   ]
 }

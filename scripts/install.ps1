@@ -30,7 +30,14 @@ $EnvironmentFile = Join-Path $RepoRoot 'environment.yml'
 if (Test-Path -LiteralPath (Join-Path $EnvPrefix 'conda-meta')) {
     Invoke-Conda $CondaPath @('env', 'update', '--prefix', $EnvPrefix, '--file', $EnvironmentFile)
 } else {
-    Invoke-Conda $CondaPath @('env', 'create', '--prefix', $EnvPrefix, '--file', $EnvironmentFile, '--yes')
+    # Older conda-env parsers do not accept --yes on env create.
+    $PreviousAlwaysYes = $env:CONDA_ALWAYS_YES
+    try {
+        $env:CONDA_ALWAYS_YES = 'true'
+        Invoke-Conda $CondaPath @('env', 'create', '--prefix', $EnvPrefix, '--file', $EnvironmentFile)
+    } finally {
+        $env:CONDA_ALWAYS_YES = $PreviousAlwaysYes
+    }
 }
 # GIS dependencies come from conda-forge, pip only registers this local package.
 Invoke-Conda $CondaPath @('run', '--no-capture-output', '--prefix', $EnvPrefix, 'python', '-m', 'pip', 'install', '--no-deps', '--no-build-isolation', '-e', $RepoRoot)
