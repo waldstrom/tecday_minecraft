@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import io
 import json
+import mimetypes
 import threading
 import time
 import zipfile
@@ -84,6 +85,28 @@ def fake_world(project, data_dir, output_dir, progress, cancelled):
         "warnings": ["API-Testfixture, keine echte Minecraft-Welt."],
         "demo": True,
     }
+
+
+def test_dashboard_assets_ignore_host_mime_types(client, monkeypatch):
+    # Simulate file associations that cause browsers to reject the dashboard.
+    host_types = mimetypes.MimeTypes()
+    for extension in (".html", ".css", ".js"):
+        host_types.add_type("text/plain", extension)
+    monkeypatch.setattr(mimetypes, "_db", host_types)
+
+    for path, content_type in [
+        ("/", "text/html"),
+        ("/static/styles.css", "text/css"),
+        ("/static/app.js", "text/javascript"),
+    ]:
+        response = client.get(path)
+        assert response.status_code == 200
+        assert response.headers["content-type"] == f"{content_type}; charset=utf-8"
+        assert response.headers["x-content-type-options"] == "nosniff"
+        assert response.headers["cache-control"] == "no-cache"
+        cached = client.get(path, headers={"If-None-Match": response.headers["etag"]})
+        assert cached.status_code == 304
+        assert cached.headers["cache-control"] == "no-cache"
 
 
 def test_dashboard_status_and_project_persistence(client):

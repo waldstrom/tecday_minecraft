@@ -1,6 +1,6 @@
 {
   "name": "GeoCraft Studio",
-  "version": "1.3.3",
+  "version": "1.3.4",
   "created_date": "2026-11-19",
   "files": [
     {
@@ -125,7 +125,7 @@
     },
     {
       "path": "pyproject.toml",
-      "sha256": "653d523b10d81821b849aa565b3803d03d7c24b80109059d1f3bd59279874432",
+      "sha256": "bae4beb7dd02ba30ef7ce52a3b91f406e097706cbb43264043842645f8d8c17e",
       "bytes": 1046
     },
     {
@@ -170,7 +170,7 @@
     },
     {
       "path": "src/geocraft/__init__.py",
-      "sha256": "58df243c83e845f0ffd38c217544de4b050456eccd5a9ed3da9955a4a8c000d8",
+      "sha256": "5890a9151f90f8091f4b9439356c72ecb868d16fce89d86c070e8272d92fa556",
       "bytes": 104
     },
     {
@@ -290,8 +290,8 @@
     },
     {
       "path": "src/geocraft/server.py",
-      "sha256": "51d36863c21310e1c149f1f06e306ee7b9861d464bc00e5558e041a4ee28bcbe",
-      "bytes": 18803
+      "sha256": "39c9b4efd61eb19c32c91264409df765bed5e7767438b43041a254f4df6a1974",
+      "bytes": 19637
     },
     {
       "path": "src/geocraft/sources.py",
@@ -310,13 +310,13 @@
     },
     {
       "path": "src/geocraft/web/app.js",
-      "sha256": "2ac73c9ece6c97a0918c57b7cfc4d9dfee10ee95ffeb7b93449f3f5526a7e0ad",
-      "bytes": 80629
+      "sha256": "0afe5051e4a24d2ed75829328d52f794c44f2dc1f8e595cc231dc33109a9d2ac",
+      "bytes": 80701
     },
     {
       "path": "src/geocraft/web/index.html",
-      "sha256": "79a8cc83105ab84dd2f86dfbbc3a3041ec9c291dbe3f3278f681e6d9c2501de0",
-      "bytes": 38519
+      "sha256": "c048f83f1e1636efb9e656a613366ea4994e3cb9caec58875fa16ba7358ce670",
+      "bytes": 38839
     },
     {
       "path": "src/geocraft/web/styles.css",
@@ -420,8 +420,8 @@
     },
     {
       "path": "tests/test_server.py",
-      "sha256": "cfd1325f03191b68536bd35dff95bc63725122c4b8f47274884dab444d20f135",
-      "bytes": 18894
+      "sha256": "01f2c697cffa20f056e1c0466e0c0817ad7149431b5a9638d4ceadda03886b34",
+      "bytes": 19900
     },
     {
       "path": "tests/test_sources.py",
