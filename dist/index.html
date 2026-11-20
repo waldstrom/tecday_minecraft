@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#182533">
+<title>GeoCraft Browser Studio | Minecraft-Welten direkt im Browser</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<div class="shell">
+ <header class="masthead"><div class="brandmark" aria-hidden="true">▦</div><div><strong>GeoCraft Browser Studio</strong><span>Prozedurale Minecraft-Welten auf deinem Gerät</span></div><span class="version">Browser Edition · Beta</span></header>
+ <main>
+ <section class="intro"><div><p class="kicker">MINECRAFT · PROCEDURAL WORLD BUILDING</p><h1>Eine Welt voller Möglichkeiten</h1><p>Forme ganze Landschaften mit Wäldern, Schluchten, lebendigen Gewässern, Höhlen, Siedlungen und Brücken. Java und Bedrock werden ohne Serverberechnung direkt im Browser erstellt.</p></div><div class="intro-meta"><span>Bis 1024 × 1024 Blöcke</span><span>5 unabhängige Domänen</span><span>Keine Anmeldung nötig</span></div></section>
+ <div class="layout"><form id="settings" class="panel">
+  <div class="group-title"><span>01</span><h2>Grundriss und Landschaft</h2></div>
+  <div class="fields">
+   <label>Weltname<input name="name" maxlength="60" value="Swiss Adventure" autocomplete="off" required></label>
+   <label>Weltcharakter<select name="landscape"><option value="mountains">Alpen und Täler</option><option value="islands">Inselwelten und Küsten</option><option value="mixed" selected>Hügel, Täler und Flüsse</option><option value="plains">Weite Ebenen</option></select></label>
+   <label>Breite in Blöcken<input name="width" type="number" min="16" max="1024" step="16" value="256" required></label>
+   <label>Länge in Blöcken<input name="depth" type="number" min="16" max="1024" step="16" value="256" required></label>
+   <label>Welt-Seed<input name="seed" type="number" min="0" max="2147483647" step="1" value="7139" required></label>
+   <label>Minecraft-Edition<select name="edition"><option value="both">Bedrock (.mcworld) und Java (.zip)</option><option value="bedrock">Nur Bedrock / Education</option><option value="java">Nur Java</option></select></label>
+   <label>Spielmodus<select name="gameMode"><option value="creative">Kreativ</option><option value="survival">Survival</option></select></label>
+   <label class="checkbox-line"><input name="fullDepth" type="checkbox"><span>Untergrund bis Y = −64 ausfüllen</span></label>
+  </div>
+  <div class="group-title"><span>02</span><h2>Fünf lebendige Domänen</h2></div>
+  <p class="explain">Jede Domäne lässt sich unabhängig von ganz reduziert bis extrem üppig einstellen. Hohe Einstellungen benötigen deutlich mehr Arbeitsspeicher.</p>
+  <div class="sliders">
+   <label><span><strong>Wildnis und Vegetation</strong><output id="wildlife-out">3</output></span><small>Walddichte, Kronenvielfalt, Farne, Pilze und Blütenteppiche</small><input name="wildlife" type="range" min="0" max="6" value="3" step="1"></label>
+   <label><span><strong>Unterwasserwelt</strong><output id="underwater-out">3</output></span><small>Kelp, Pflanzen, Lichtpunkte, mineralische Seeböden</small><input name="underwater" type="range" min="0" max="6" value="3" step="1"></label>
+   <label><span><strong>Höhlen und Untergrund</strong><output id="underground-out">3</output></span><small>Kavernen, Höhlenkorridore und Erzvorkommen</small><input name="underground" type="range" min="0" max="6" value="3" step="1"></label>
+   <label><span><strong>Gebäude und Innenräume</strong><output id="buildings-out">3</output></span><small>Orte, Fenster, Etagen, Dachformen, beleuchtete Innenräume</small><input name="buildings" type="range" min="0" max="6" value="3" step="1"></label>
+   <label><span><strong>Brücken und Bauwerke</strong><output id="bridges-out">3</output></span><small>Passierbare Brücken, Stützen, Geländer und Beleuchtung</small><input name="bridges" type="range" min="0" max="6" value="3" step="1"></label>
+  </div>
+  <div class="group-title"><span>03</span><h2>Tiere und gefährliche Kreaturen</h2></div>
+  <div class="fields">
+   <label>Kreaturenverhalten<select name="creatureMode"><option value="peaceful">Friedliche Tiere</option><option value="mixed" selected>Gemischt, überwiegend friedlich</option><option value="hostile">Gefährliche Gegner</option></select></label>
+   <label>Kreaturen pro Chunk <small>16 × 16 Blöcke</small><input name="mobs" type="number" min="0" max="64" step="1" value="8"></label>
+   <label>Maximal vorplatzierte Kreaturen<input name="mobCap" type="number" min="0" max="262144" value="4096" step="256"></label>
+  </div>
+  <p class="note">Java-Welten enthalten vorplatzierte Kreaturen. Bedrock unterstützt derzeit natürliche Mob-Spawns im Survival-Modus, aber noch keine vorplatzierten Tier-Entities. Sehr große Besatzdichten können Minecraft erheblich verlangsamen.</p>
+  <div class="actions"><button id="start" type="submit">Welt erstellen</button><button type="button" id="cancel" disabled>Abbrechen</button></div>
+ </form>
+ <aside class="right-panel">
+  <section class="panel preview-panel"><div class="group-title"><span>◈</span><h2>Geländevorschau</h2></div><canvas id="preview" width="512" height="512" aria-label="Vorschau des gewählten Geländes"></canvas><div class="preview-info" id="preview-info">Synthetische Landschaft · keine echten Schweizer Geodaten</div></section>
+  <section class="panel progress-panel"><div class="group-title"><span>◷</span><h2>Erstellung</h2></div><div class="progressbar" role="progressbar" aria-label="Weltgenerierung" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="bar"></span></div><div id="status" role="status">Bereit für deine Welt.</div><pre id="terminal" aria-label="Terminalausgabe"></pre><div id="downloads"></div><p class="note">Die Anwendung wird vollständig lokal im Browser ausgeführt. Auf Shared Hosting genügt es, den Inhalt dieses <code>dist</code>-Ordners per FTP zu veröffentlichen.</p></section>
+  <section class="panel disclosure"><h2>Technischer Hinweis</h2><p>Die Browser Edition ist ein eigenständiger, prozeduraler Generator. Sie ersetzt nicht den Python-Workflow für swissALTI3D, swissBUILDINGS3D, SWISSIMAGE oder die übrigen GIS-Datenquellen. Bedrock basiert auf LevelDB, Java auf Anvil. Ein tatsächlicher Importtest mit deiner Minecraft-Version ist weiterhin erforderlich.</p><p>Bei maximaler Fläche (4096 Chunks) wachsen Verarbeitungszeit, Speicher und Archivgröße stark. Das Gerät benötigt ausreichend freien Arbeitsspeicher.</p></section>
+ </aside></div>
+ </main>
+ <footer>GeoCraft Studio · Für den Unterricht und die Freude an Landschaften gebaut · <a href="https://github.com/waldstrom/tecday_minecraft" target="_blank" rel="noopener noreferrer">Quellcode auf GitHub</a></footer>
+</div>
+<aside class="fhnw-tab" aria-label="FHNW-Zugehörigkeit"><a href="https://www.fhnw.ch" target="_blank" rel="noopener noreferrer" class="fhnw-official" aria-label="FHNW Homepage"><img src="./fhnw-logo.svg" alt="FHNW" /></a><span class="curly" aria-hidden="true">{ }</span><a href="https://www.fhnw.ch/de/die-fhnw/hochschulen/architektur-bau-geomatik/institute/institut-geomatik" target="_blank" rel="noopener noreferrer">Institut<br>Geomatik</a><span class="curly" aria-hidden="true">{ }</span><span>Gruppe<br>Jordan</span><span class="curly" aria-hidden="true">{ }</span><span>Adrian<br>Meyer</span></aside>
+<script type="module" src="./app.js"></script>
+</body></html>
