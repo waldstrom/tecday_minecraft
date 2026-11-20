@@ -35,7 +35,7 @@ const region=new AnvilRegion(-1,-1);
 await region.add(-1,-1,java);
 const blob=region.finish();
 assert.equal(blob.size%4096,0);
-const header=new Uint8Array(await blob.slice(0,4).arrayBuffer());
+const header=new Uint8Array(await blob.slice(4092,4096).arrayBuffer());
 assert.notEqual(header[3],0);
 const zip=new ZipBuilder();
 zip.add("test/region/r.-1.-1.mca",blob);
