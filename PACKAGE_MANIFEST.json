@@ -1,7 +1,7 @@
 {
   "name": "GeoCraft Studio",
-  "version": "1.3.4",
-  "created_date": "2026-11-19",
+  "version": "1.4.0",
+  "created_date": "2026-11-20",
   "files": [
     {
       "path": ".gitattributes",
@@ -35,8 +35,8 @@
     },
     {
       "path": "README.md",
-      "sha256": "fb8dfa7a2ac03a2a129d185c93f31aa8442603b6a3aee0f4b21c02053769f551",
-      "bytes": 26663
+      "sha256": "ffe498c0b5d960276c9abfd380e35336113a2f5e06c195c387f952fc78fd54a3",
+      "bytes": 27127
     },
     {
       "path": "START_HIER.txt",
@@ -75,8 +75,8 @@
     },
     {
       "path": "docs/PROCEDURAL_WORLDGEN.md",
-      "sha256": "68ffaf199a316ec08667ede325b47d5efbbbedd496bed41e853666028ecf1f40",
-      "bytes": 9535
+      "sha256": "ba5f44d11d5f1ef2f934191322df7ed2f8f2c5dcea248e3ec5b685ea74e24294",
+      "bytes": 12603
     },
     {
       "path": "docs/SWISS_DATA_SOURCES.md",
@@ -125,7 +125,7 @@
     },
     {
       "path": "pyproject.toml",
-      "sha256": "bae4beb7dd02ba30ef7ce52a3b91f406e097706cbb43264043842645f8d8c17e",
+      "sha256": "ea9a9c592900611eed32d356ecf807f195c06f46b99e08804d595730a892383e",
       "bytes": 1046
     },
     {
@@ -170,7 +170,7 @@
     },
     {
       "path": "src/geocraft/__init__.py",
-      "sha256": "5890a9151f90f8091f4b9439356c72ecb868d16fce89d86c070e8272d92fa556",
+      "sha256": "81b03646851745f0ecf0976f625be4dc9950991fd1b8daab1bf4f556c9b28408",
       "bytes": 104
     },
     {
@@ -185,13 +185,18 @@
     },
     {
       "path": "src/geocraft/architecture.py",
-      "sha256": "03aaaa79fcf5b817919134946186fe4a7881d38d5c66cfb545bbffc44c2248e4",
-      "bytes": 11162
+      "sha256": "cb6ffe519fed3a9cfc0a687c8cc3200d83f4734300fea80bcf08a9004a9c3175",
+      "bytes": 19073
     },
     {
       "path": "src/geocraft/bedrock.py",
       "sha256": "4275856f730bf8f9d77f6128f41d407c6d88bc1cc833c25cd73c64981c05a3eb",
       "bytes": 21292
+    },
+    {
+      "path": "src/geocraft/buildings.py",
+      "sha256": "f7f5e90f45d35c49976c4f14d866108832ee0d790a10cde5b54d87d5c36331a7",
+      "bytes": 8247
     },
     {
       "path": "src/geocraft/catalog.py",
@@ -200,8 +205,8 @@
     },
     {
       "path": "src/geocraft/demo.py",
-      "sha256": "b290b79f20ba83d87dc03dc8deb7a34d17960d0256b4b61fc67f425530c73357",
-      "bytes": 2823
+      "sha256": "91e5548614a17934c9d871b85ebc045b375b72345e375eca4481c3d251e71167",
+      "bytes": 2825
     },
     {
       "path": "src/geocraft/downloads.py",
@@ -212,6 +217,11 @@
       "path": "src/geocraft/export.py",
       "sha256": "8c4791d39fd6c99abf289da926e4304d28c0c0137c109d19bcfaf460b648b39f",
       "bytes": 4457
+    },
+    {
+      "path": "src/geocraft/galleries.py",
+      "sha256": "a5632f383421a05d871d38316fc84f18e3ce6916644b1e7ca0fedffeed20a035",
+      "bytes": 4850
     },
     {
       "path": "src/geocraft/habitat.py",
@@ -230,18 +240,18 @@
     },
     {
       "path": "src/geocraft/minecraft.py",
-      "sha256": "104783f4bc2a8b940cf101aaa55d6beee30fe243d443549ee5e968ffdc05a934",
-      "bytes": 18683
+      "sha256": "416606de9b07228b000a2732070341e13c4c336c5b27fe342b5d9071effb4e60",
+      "bytes": 20135
     },
     {
       "path": "src/geocraft/models.py",
-      "sha256": "9de807297ddb92dbc558632d03d558b61f89252d6f9200fac9ce7e1c1585a144",
-      "bytes": 4972
+      "sha256": "a3219f3520ac2e0db9a68e3a29fed61dcc313df6a845ca59288a8d02aa7b40c2",
+      "bytes": 5744
     },
     {
       "path": "src/geocraft/orthophoto.py",
-      "sha256": "0a10c14b4f85e2df582b23ec58919ed17f11d3b902083fa38043d2f36dec9e1b",
-      "bytes": 14065
+      "sha256": "e38710b1725eff407b8703ef3350c6482130355c9d3ddfbf98ecb11f3f43480e",
+      "bytes": 14756
     },
     {
       "path": "src/geocraft/osm.py",
@@ -260,8 +270,8 @@
     },
     {
       "path": "src/geocraft/processing.py",
-      "sha256": "3ef34b387c7cd05c861d6943667006d007e9383a39699309b5922274a4e0bd4f",
-      "bytes": 120325
+      "sha256": "3556fc91d3fcd13294a9c885fc3686f5ac5227be7842b872af4dbade4a177e79",
+      "bytes": 126378
     },
     {
       "path": "src/geocraft/project_maps.py",
@@ -310,18 +320,18 @@
     },
     {
       "path": "src/geocraft/web/app.js",
-      "sha256": "0afe5051e4a24d2ed75829328d52f794c44f2dc1f8e595cc231dc33109a9d2ac",
-      "bytes": 80701
+      "sha256": "55bc5bf8b36047b86cb88823b6fee7bafd5130368749cea3b6da70e9e8f92506",
+      "bytes": 82611
     },
     {
       "path": "src/geocraft/web/index.html",
-      "sha256": "c048f83f1e1636efb9e656a613366ea4994e3cb9caec58875fa16ba7358ce670",
-      "bytes": 38839
+      "sha256": "a6bd14d973d324a70c9c42dedacf1bef168b54f3e5b06d3ca5e18db19f15522a",
+      "bytes": 41719
     },
     {
       "path": "src/geocraft/web/styles.css",
-      "sha256": "b03dcdcb7a20419e765ccaaee09ed41ed6d61e91016edb6f7c592b2107fb737c",
-      "bytes": 54062
+      "sha256": "4ae8970551fa3a64741d6c3384fec2cfacb3aefe6831487c81545a91800bc92c",
+      "bytes": 54377
     },
     {
       "path": "src/geocraft/workflow.py",
@@ -330,8 +340,8 @@
     },
     {
       "path": "src/geocraft/worldgen.py",
-      "sha256": "3ffb5e193718a04638ad77860ae0b86e30ed6c9db9ad2746eca7fc817b3a70df",
-      "bytes": 17221
+      "sha256": "543597288637bf5332abafec4801b10136b5dda36d76032cb2e9892481e43eca",
+      "bytes": 19322
     },
     {
       "path": "tests/fixtures/bedrock_1_20_50_schema.json",
@@ -340,13 +350,13 @@
     },
     {
       "path": "tests/frontend_geometry.cjs",
-      "sha256": "3c716b671b100ad7201d89cffa88fc56f213d50fec14af331826f8aa76d2010f",
-      "bytes": 6878
+      "sha256": "a549a8962600dea0af89ccc72177bb21a955269bcc1e8d82f32f4d7d630b317d",
+      "bytes": 7811
     },
     {
       "path": "tests/test_adventure_worldgen.py",
-      "sha256": "296954b53e320ac812bec3fa09d5ced9b7ebf18b98c9cff1994b6632170b1e45",
-      "bytes": 9895
+      "sha256": "3807e65521a924484d62838460b4d501d8d3ef2ec20b64388e55f4a21f2ca3f6",
+      "bytes": 10649
     },
     {
       "path": "tests/test_bedrock.py",
@@ -362,6 +372,11 @@
       "path": "tests/test_classroom_processing.py",
       "sha256": "cb140a4778f12f4d8ef9a5b96d8505b4326eebd19428c0d36c46eafecb66cec9",
       "bytes": 5660
+    },
+    {
+      "path": "tests/test_domain_controls.py",
+      "sha256": "2007585289287d5d70d65460a5d47ff1b839aed801fe2cd9aa8545882e6d38f9",
+      "bytes": 6037
     },
     {
       "path": "tests/test_downloads.py",
@@ -395,8 +410,13 @@
     },
     {
       "path": "tests/test_orthophoto.py",
-      "sha256": "a1bbb1ce5c758d3e499edd385dad7d85f0269b23f9b5ad6e47a486ea0e9b79ab",
-      "bytes": 15741
+      "sha256": "5a1d3f10b0ac74e7835fb1343c7dd241a7a149e7971e272d738057e9e116ac53",
+      "bytes": 17824
+    },
+    {
+      "path": "tests/test_parallel_buildings.py",
+      "sha256": "1531e35bda61c3027bac798b4cc02aaf108ac6e7bfaf08ca91761738fdb88dec",
+      "bytes": 4786
     },
     {
       "path": "tests/test_processing.py",

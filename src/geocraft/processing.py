@@ -768,7 +768,7 @@ def _semantic_elevated(geometry, rule, extras, bounds, resolution, zref, base_y,
 
 
 def _add_bridge(feature, rule, extras, heights, surfaces, bounds, resolution,
-                zref, base_y, vertical_scale, cancelled, water_piers=None):
+                zref, base_y, vertical_scale, cancelled, water_piers=None, detail=1):
     """Create a traversable deck with approach steps, parapets and supports.
 
     swissTLM3D often provides 2-D bridge linework, not reliable bridge vertex Z.
@@ -843,6 +843,7 @@ def _add_bridge(feature, rule, extras, heights, surfaces, bounds, resolution,
                 if wet and water_piers is not None:
                     water_piers.add((iz, ix))
             made += 1
+        along_x = abs(samples[-1][1] - samples[0][1]) >= abs(samples[-1][2] - samples[0][2])
         # Stage all deck/air blocks before any rail or parapet. Otherwise a
         # neighbouring sample would erase the previously written track.
         for (x, z), (y, perimeter) in deck_columns.items():
@@ -854,8 +855,16 @@ def _add_bridge(feature, rule, extras, heights, surfaces, bounds, resolution,
             for yy in range(foundation, y):
                 extras.set(x, yy, z, STONE_BRICKS)
         for (x, z), (y, perimeter) in deck_columns.items():
-            if perimeter and (x + z) % 2 == 0:
+            if perimeter and detail > 0 and (detail >= 2 or (x + z) % 2 == 0):
                 extras.set(x, y + 1, z, STONE_BRICKS)
+            if detail >= 2 and (perimeter or radius == 1):
+                along = x if along_x else z
+                interval = {2: 14, 3: 9, 4: 5}[detail]
+                if detail >= 3:
+                    extras.set(x, y - 1, z, BRICKS if along % 4 else GLOWSTONE)
+                if along % interval == 0:
+                    # Narrow footbridges receive flush lights to preserve headroom.
+                    extras.set(x, y + 2 if perimeter else y, z, SEA_LANTERN)
         for (x, z), (y, rail) in rail_cells.items():
             if (x, z) in deck_columns:
                 extras.set(x, deck_columns[(x, z)][0] + 1, z, rail)
@@ -898,6 +907,13 @@ def _triangles(polygon):
         yield points
 
 
+def _triangle_normal(a, b, c):
+    # Avoid allocating NumPy's general cross-product machinery per mesh face.
+    ux, uy, uz = (b - a).tolist()
+    vx, vy, vz = (c - a).tolist()
+    return uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx
+
+
 def _voxel_triangle(triangle, extras, bounds, resolution, zref, base_y, vertical_scale, block, cancelled,
                     color_materials=None, color_valid=None):
     import numpy as np
@@ -913,8 +929,8 @@ def _voxel_triangle(triangle, extras, bounds, resolution, zref, base_y, vertical
     p[:, 2], p[:, 1] = ((bounds[3] - p[:, 1]) / resolution + extras.z0,
                         base_y + (p[:, 2] - zref) / resolution * vertical_scale)
     a, b, c = p
-    normal = np.cross(b - a, c - a)
-    drop = int(np.argmax(np.abs(normal)))
+    normal = _triangle_normal(a, b, c)
+    drop = max(range(3), key=lambda axis: abs(normal[axis]))
     if abs(normal[drop]) < 1e-9:
         return
     keep = [i for i in range(3) if i != drop]
@@ -941,8 +957,24 @@ def _voxel_triangle(triangle, extras, bounds, resolution, zref, base_y, vertical
             set_block(*value, block)
     # Explicit edges close cracks along vertical corners and thin triangles.
     for start, end in ((a, b), (b, c), (c, a)):
-        length = float(np.max(np.abs(end - start)))
-        n = min(20000, max(1, int(math.ceil(length * 2))))
+        delta = end - start
+        length = max(abs(v) for v in delta.tolist())
+        n = min(20000, max(1, math.ceil(length * 2)))
+        if n <= 64:
+            # Most surveyed edges are short. Match linspace's step and exact
+            # endpoint without creating three arrays just to remove repeats.
+            x, y, z = start.tolist()
+            dx, dy, dz = (delta / n).tolist()
+            previous = None
+            for i in range(n):
+                cell = math.floor(x + i * dx), math.floor(y + i * dy), math.floor(z + i * dz)
+                if cell != previous:
+                    set_block(*cell, block)
+                    previous = cell
+            cell = tuple(map(math.floor, end))
+            if cell != previous:
+                set_block(*cell, block)
+            continue
         edge = np.floor(np.linspace(start, end, n + 1)).astype(np.int64)
         distinct = np.ones(len(edge), dtype=bool)
         distinct[1:] = np.any(edge[1:] != edge[:-1], axis=1)
@@ -983,9 +1015,13 @@ def building_footprint(geometry):
     return union_all(faces) if faces else Polygon()
 
 
+_UNRASTERIZED = object()
+
+
 def _add_building(feature, extras, elevation, bounds, resolution, zref, base_y, vertical_scale, warnings, cancelled,
                   color_materials=None, color_valid=None, *, facade_details=False,
-                  interior_details=True, seed=7139, decorations=None, terrain_depth=0, footprint_geom=None, mapped_layout=()):
+                  interior_details=True, seed=7139, decorations=None, terrain_depth=0, footprint_geom=None, mapped_layout=(),
+                  footprint_window=_UNRASTERIZED, options=None, link_grids=None):
     import numpy as np
     from shapely.geometry import Polygon
     from .architecture import infer_building, decorate_footprint, decorate_vertical_wall
@@ -1006,10 +1042,11 @@ def _add_building(feature, extras, elevation, bounds, resolution, zref, base_y, 
         return count
     explicit_height = _number(attrs, "height", "hoehe", "gebaeudehoehe", "HEIGHT_ROOF")
     solid = bool(feature.get("surface_3d") and len(polygons) > 1)
-    def decorate(window, ground_y, roof_y, grammar):
+    def decorate(window, ground_y, roof_y, grammar, ceilings=None):
         return decorate_footprint(extras, window, ground_y, roof_y, grammar,
                                   interiors=interior_details, seed=seed, terrain_depth=terrain_depth,
-                                  mapped_layout=mapped_layout, bounds=bounds, resolution=resolution)
+                                  mapped_layout=mapped_layout, bounds=bounds, resolution=resolution,
+                                  options=options, link_grids=link_grids, ceilings=ceilings)
 
     shared_grammar = None
     if solid and facade_details:
@@ -1037,8 +1074,8 @@ def _add_building(feature, extras, elevation, bounds, resolution, zref, base_y, 
             float(np.ptp(coords[:, 2])) > 1e-6)
         if surface_3d:
             for triangle in _triangles(polygon):
-                normal = np.cross(triangle[1] - triangle[0], triangle[2] - triangle[0])
-                roof = abs(normal[2]) > np.linalg.norm(normal[:2]) * .35
+                normal = _triangle_normal(*triangle)
+                roof = abs(normal[2]) > math.sqrt(normal[0] ** 2 + normal[1] ** 2) * .35
                 _voxel_triangle(triangle, extras, bounds, resolution, zref, base_y,
                                 vertical_scale, (_building_material(name, True) if roof else
                                                  grammar.cladding if facade_details else _building_material(name)),
@@ -1100,7 +1137,8 @@ def _add_building(feature, extras, elevation, bounds, resolution, zref, base_y, 
                 if decorations is not None:
                     decorations.update(stats)
     if shared_grammar is not None:
-        mask_result = _mask(footprint_geom, bounds, resolution, elevation.shape)
+        mask_result = (_mask(footprint_geom, bounds, resolution, elevation.shape)
+                       if footprint_window is _UNRASTERIZED else footprint_window)
         if mask_result is not None:
             rs, cs, mask = mask_result
             ground = float(np.median(elevation[rs, cs][mask]))
@@ -1110,7 +1148,26 @@ def _add_building(feature, extras, elevation, bounds, resolution, zref, base_y, 
             roof = min((z for z in eaves if z > ground + 2), default=mesh_high)
             ground_y = round(base_y + (ground - zref) * vertical_scale / resolution)
             roof_y = round(base_y + (roof - zref) * vertical_scale / resolution)
-            stats = decorate(mask_result, ground_y, roof_y, shared_grammar)
+            ceilings = None
+            if interior_details and options and options.custom_storeys:
+                # A low annex previously capped every floor of the main tower.
+                # Burn conservative eave heights inside the separate roof faces,
+                # higher faces last; retain the common limit for unsampled cells.
+                from rasterio.features import rasterize
+                from rasterio.transform import from_origin
+                faces = []
+                for face in polygons:
+                    if face.geom_type == "Polygon" and face.has_z and face.area > 0:
+                        low = min(p[2] for p in face.exterior.coords)
+                        y = math.floor(base_y + (low - zref) * vertical_scale / resolution)
+                        if y > ground_y + 2:
+                            faces.append((face, min(320, y)))
+                if faces:
+                    transform = from_origin(bounds[0] + cs.start * resolution,
+                                            bounds[3] - rs.start * resolution, resolution, resolution)
+                    ceilings = rasterize(sorted(faces, key=lambda item: item[1]), out_shape=mask.shape,
+                                         transform=transform, fill=max(MIN_Y, min(320, roof_y)), dtype="int16")
+            stats = decorate(mask_result, ground_y, roof_y, shared_grammar, ceilings)
             if decorations is not None:
                 decorations.update(stats)
     return count
@@ -1393,9 +1450,10 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
     detail_mode = project.get("detail_mode", "adventure")
     if detail_mode not in ("classic", "lush", "adventure"):
         raise ValueError("Unbekannter Procedural-Detailmodus.")
-    forest_density = float(project.get("forest_density", 1.))
-    if not math.isfinite(forest_density) or not .25 <= forest_density <= 2:
-        raise ValueError("Walddichte muss zwischen 0,25 und 2 liegen.")
+    from .models import ProceduralOptions
+    options = ProceduralOptions.model_validate(project)
+    forest_density = options.forest_density
+    galleries = options.full_depth and detail_mode == "adventure" and options.cave_density > 0
     world_seed = int(project.get("world_seed", 7139))
     if not 0 <= world_seed <= 2147483647:
         raise ValueError("Der Welt-Seed muss zwischen 0 und 2147483647 liegen.")
@@ -1516,6 +1574,8 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
         tree_kinds = np.zeros((ny, nx), dtype=np.uint8)
         tree_exclusion = np.zeros((ny, nx), dtype=bool)
         photo_families = np.zeros((ny, nx), dtype=np.uint8)
+        # 0 = protected line, structure or water, 1 = land polygon, 2 = sports ground.
+        photo_areas = np.zeros((ny, nx), np.uint8) if photo is not None else None
         semantic_priority = np.zeros((ny, nx), dtype=np.int16)
         semantic_counts = Counter()
         protected = np.zeros((ny, nx), dtype=bool)
@@ -1544,6 +1604,7 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
             forest = np.zeros(len(histogram), bool)
             family = np.zeros(len(histogram), np.uint8)
             kind = np.zeros(len(histogram), np.uint8)
+            area_kind = np.zeros(len(histogram), np.uint8)
             for code in np.flatnonzero(histogram):
                 rule = habitat_rule(int(code)) if code else None
                 if rule is None or rule.skip:
@@ -1552,6 +1613,10 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
                 if block is None:
                     _warn(warnings, f"Lebensraum-Material nicht verfügbar: {rule.material}.")
                     continue
+                if code == 402:
+                    area_kind[code] = 2
+                elif block not in (WATER, ICE) and rule.class_name not in ("building_footprint", "road", "path", "snowfield"):
+                    area_kind[code] = 1
                 material[code], priority[code], protect[code] = block, rule.priority, rule.protect_color
                 forest[code] = bool(rule.forest or rule.tree_kind)
                 family[code] = {"vegetation": 1, "built": 2}.get(rule.photo_family, 0)
@@ -1561,6 +1626,8 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
                 _check(cancelled)
                 band = slice(row, row + 256)
                 values = codes[band]
+                if photo_areas is not None:
+                    photo_areas[band] = area_kind[values]
                 mapped = material[values]
                 np.copyto(surfaces[band], mapped, where=mapped != AIR)
                 semantic_priority[band] = priority[values]
@@ -1624,6 +1691,20 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
             else:
                 features = _vector_features(list(paths.get(category, [])) + (generic if category != "buildings" else []),
                                             category, bounds, warnings, cancelled, generic)
+            if category == "buildings":
+                from .buildings import BuildingGrids, BuildingSettings, build_features
+                settings = BuildingSettings(
+                    bounds, resolution, zref, base_y, vertical_scale,
+                    project.get("facade_details", True) and detail_mode != "classic",
+                    detail_mode == "adventure", world_seed, depth, options,
+                )
+                grids = BuildingGrids(elevation, water_mask, photo_materials if color_roofs else None,
+                                      photo.valid if color_roofs else None,
+                                      heights if galleries and options.building_cave_links else None)
+                build_features(features, settings, grids, layouts, extras, counts, warnings,
+                               tree_exclusion, protected, forest_mask, cancelled,
+                               lambda fraction, msg: progress(stage + 6 * fraction, msg), photo_areas)
+                continue
             for n, feature in enumerate(features):
                 if n % 100 == 0:
                     _check(cancelled)
@@ -1633,7 +1714,7 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
                 name = _class_name(feature, warnings, category)
                 attrs = feature["properties"]
                 rule = classify_feature(feature["layer"], attrs, geometry.geom_type)
-                if category != "semantics" and category != "buildings" and rule is not None and _matches_layer(feature["layer"], "semantics"):
+                if category != "semantics" and rule is not None and _matches_layer(feature["layer"], "semantics"):
                     continue
                 if category == "semantics":
                     if rule is None:
@@ -1693,6 +1774,15 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
                         if rule.class_name in ("wall", "dry_stone_wall") and rule.height_m:
                             _extrude_symbolic_wall(extras, heights, rs, cs, selected, rule,
                                                    resolution, vertical_scale, block, cancelled)
+                        if photo_areas is not None:
+                            area_kind = 0
+                            if rule.class_name in ("sports_area", "sports_pitch"):
+                                area_kind = 2
+                            elif ("Polygon" in feature["geometry"].geom_type and not rule.preserve_z
+                                  and block not in (WATER, ICE) and rule.class_name not in
+                                  ("road", "railway", "snowfield", "weir", "dam_wall", "embankment_dam", "lock")):
+                                area_kind = 1
+                            photo_areas[rs, cs][selected] = area_kind
                         surfaces[rs, cs][selected] = block
                         semantic_priority[rs, cs][selected] = rule.priority
                         protected[rs, cs][selected] = rule.protect_color
@@ -1707,30 +1797,7 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
                 if (category == "railways" and "verkehrsareal" in _normal(feature["layer"])
                         and name not in ("gleisareal", "railway yard", "railway_yard")):
                     continue
-                is_roof = category == "buildings" and geometry.has_z and _roof_layer(feature["layer"])
-                counts["building_roofs" if is_roof else category] += 1
-                if category == "buildings":
-                    footprint_geom = building_footprint(geometry)
-                    footprint = _mask(footprint_geom, bounds, resolution, (ny, nx))
-                    over_water = bool(footprint and np.mean(water_mask[footprint[0], footprint[1]][footprint[2]]) > .5)
-                    decoration_counts = Counter()
-                    counts["building_triangles"] += _add_building(feature, extras, elevation, bounds, resolution,
-                                                                  zref, base_y, vertical_scale, warnings, cancelled,
-                                                                  photo_materials if color_roofs else None,
-                                                                  photo.valid if color_roofs else None,
-                                                                  facade_details=project.get("facade_details", True)
-                                                                  and detail_mode != "classic",
-                                                                  interior_details=detail_mode == "adventure" and not over_water,
-                                                                  seed=world_seed, decorations=decoration_counts,
-                                                                  terrain_depth=depth, footprint_geom=footprint_geom,
-                                                                  mapped_layout=layouts.for_building(footprint_geom) if layouts.features and not is_roof else ())
-                    counts.update(decoration_counts)
-                    if footprint:
-                        rs, cs, mask = footprint
-                        tree_exclusion[rs, cs][mask] = True
-                        protected[rs, cs][mask] = True
-                        forest_mask[rs, cs][mask] = False
-                    continue
+                counts[category] += 1
                 geometry = force_2d(geometry)
                 if not geometry.is_valid:
                     geometry = make_valid(geometry)
@@ -1743,6 +1810,7 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
                             _tree(extras, ix, iz, heights[iz, ix], resolution, vertical_scale, spruce=True,
                                   height_m=tree_height(ix, iz), seed=world_seed, classic=detail_mode == "classic")
                     continue
+                sport = "sport" in (name + " " + _normal(feature["layer"])) and "Polygon" in geometry.geom_type
                 block = GRASS
                 if category == "roads":
                     if "faehre" in name:
@@ -1759,7 +1827,7 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
                     block = WATER
                 elif category == "structures":
                     kind = name + " " + _normal(feature["layer"])
-                    block = WATER if "staubaute" in kind else DIRT_PATH if "sport" in kind else STONE_BRICKS
+                    block = WATER if "staubaute" in kind else GRASS if sport else DIRT_PATH if "sport" in kind else STONE_BRICKS
                     if "Line" in geometry.geom_type:
                         geometry = geometry.buffer(1)
                 elif category == "landcover":
@@ -1783,6 +1851,10 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
                     if block == WATER:
                         water_mask[rs, cs] |= mask
                     mask &= priority >= semantic_priority[rs, cs]
+                    if photo_areas is not None:
+                        polygon = "Polygon" in feature["geometry"].geom_type
+                        eligible = polygon and block not in (WATER, ICE) and category != "water"
+                        photo_areas[rs, cs][mask] = 2 if sport else int(eligible)
                     surfaces[rs, cs][mask] = block
                     semantic_priority[rs, cs][mask] = priority
                     photo_families[rs, cs][mask] = 0
@@ -1793,6 +1865,8 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
         water_mask &= ~hydraulic_works
         surfaces[water_mask] = WATER
         protected[water_mask] = True
+        if photo_areas is not None:
+            photo_areas[water_mask | hydraulic_works] = 0
         photo_families[water_mask] = 0
         forest_mask[water_mask] = False
         tree_exclusion[water_mask] = True
@@ -1805,7 +1879,7 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
             if feature["properties"].get("_semantic_source") == "osm_waterways" and not (water_mask[rs,cs] & mask).any():
                 continue
             made = _add_bridge(feature, rule, extras, heights, surfaces, bounds, resolution, zref,
-                               base_y, vertical_scale, cancelled, water_piers)
+                               base_y, vertical_scale, cancelled, water_piers, options.bridge_detail)
             if made:
                 counts["bridge_spans"] += 1
                 counts["bridge_deck_samples"] += made
@@ -1816,7 +1890,10 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
         # spacing adapts to the output footprint to bound sparse RAM use.
         spacing = max(2, int(round(7 / resolution)))
         if detail_mode != "classic":
-            spacing = max(spacing, math.ceil(math.sqrt(nx * ny / (40000 * min(1.5, forest_density)))))
+            if forest_density > 2:
+                spacing = max(2, round(spacing / math.sqrt(forest_density)))
+            budget = 40000 * (forest_density if forest_density > 2 else min(1.5, forest_density))
+            spacing = max(spacing, math.ceil(math.sqrt(nx * ny / budget)))
         for iz0 in range(0, ny, spacing):
             _check(cancelled)
             if (iz0 // spacing) % 16 == 0:
@@ -1849,7 +1926,16 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
                 counts["forest_trees"] += 1
         photo_columns = np.zeros((ny, nx), dtype=bool)
         progress(63, "Oberflächenmaterialien und Gewässertiefen bestimmen")
+        sports_columns = large_area_columns = 0
         if photo is not None:
+            # Explicit sports colors and uniform-area recovery use the full chosen
+            # palette. Keep the original match until family-constrained colors are final.
+            sports = photo_areas == 2
+            protected[sports] = True
+            photo_families[sports] = 0
+            photo_columns = photo.valid & ~protected
+            surfaces[photo_columns] = photo_materials[photo_columns]
+            full_error = color_error.copy() if options.photo_large_areas else color_error
             families = {
                 1: {"grass_block", "moss_block", "dirt", "coarse_dirt", "podzol", "mud", "packed_mud",
                     "green_terracotta", "lime_terracotta", "brown_terracotta", "yellow_terracotta", "terracotta"},
@@ -1862,10 +1948,21 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
                 if selected.any():
                     ids = [i for i, item in enumerate(PALETTE) if item[0].split(":", 1)[-1] in names]
                     matched, error = match_materials(photo.rgb, selected, palette, cancelled, candidate_ids=ids)
-                    photo_materials[selected], color_error[selected] = matched[selected], error[selected]
+                    surfaces[selected], color_error[selected] = matched[selected], error[selected]
+                    photo_columns |= selected
                     protected[selected] = False
-            photo_columns = photo.valid & ~protected
-            surfaces[photo_columns] = photo_materials[photo_columns]
+            overrides = sports & photo.valid & options.photo_sports
+            sports_columns = int(overrides.sum())
+            if options.photo_large_areas:
+                from .orthophoto import large_uniform_areas
+                minimum = math.ceil(options.photo_area_m2 / resolution ** 2)
+                large = large_uniform_areas(surfaces, photo_areas == 1, minimum, cancelled) & photo.valid
+                large_area_columns = int(large.sum())
+                overrides |= large
+            surfaces[overrides] = photo_materials[overrides]
+            color_error[overrides] = full_error[overrides]
+            photo_columns |= overrides
+            protected[overrides] = False
         from .worldgen import DetailSettings, water_depth_grid, add_cave_entrance, terrain_floors
         water_depths = None
         actual_bathymetry = False
@@ -1890,7 +1987,8 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
                     extras.set(extras.x0 + ix, y, extras.z0 + iz, STONE_BRICKS)
         counts.update(draw_tunnels(tunnel_routes, extras, heights, surfaces, water_depths, bounds,
                                    resolution, zref, base_y, vertical_scale, cancelled))
-        floors = terrain_floors(heights, depth, water_depths)
+        floors = terrain_floors(heights, depth, water_depths, full_depth=options.full_depth,
+                               cave_density=options.cave_density if detail_mode == "adventure" else 1.)
         # Support explicit cellars and foundations locally, including scanned 3D faces.
         for (cx, cz), chunk in extras.chunks.items():
             keys, _ = chunk.arrays()
@@ -1899,9 +1997,15 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
             np.minimum.at(floors, (rows, cols), np.maximum(MIN_Y, (keys >> 8) + MIN_Y - 1))
         detail = DetailSettings(mode=detail_mode, water_depths=water_depths,
                                 forest_mask=forest_mask, exclusion_mask=tree_exclusion | protected,
-                                seed=world_seed, floors=floors)
+                                seed=world_seed, floors=floors, full_depth=options.full_depth,
+                                cave_density=options.cave_density, water_density=options.water_density,
+                                understory_density=options.understory_density)
         cave_entrance = (add_cave_entrance(extras, heights, surfaces, detail.exclusion_mask, depth,
-                                          seed=world_seed, floors=floors) if detail_mode == "adventure" else False)
+                                          seed=world_seed, floors=floors) if detail_mode == "adventure" and options.cave_density > 0 and not galleries else False)
+        if galleries:
+            from .galleries import surface_entrance
+            cave_entrance = surface_entrance(extras, heights, detail.exclusion_mask | forest_mask,
+                                             water_mask, world_seed, options.cave_density)
         highest_detail = max(((chunk.high_key >> 8) + MIN_Y for chunk in extras.chunks.values()), default=base_y)
         if extras.clipped_vertical or highest_detail > max_height:
             highest = max(highest_detail, extras.overflow_high)
@@ -1961,7 +2065,8 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
                        "max_foundation_blocks": int((heights - floors).max())},
             "game_mode": game_mode,
             "procedural": {
-                "mode": detail_mode, "seed": world_seed, "forest_density": forest_density,
+                "mode": detail_mode, "seed": world_seed, **options.model_dump(),
+                "linked_galleries": galleries,
                 "unmapped_terrain": "Procedural scree, rock and snow by measured slope, aspect and elevation",
                 "facade_details": bool(project.get("facade_details", True)),
                 "water_columns": int((surfaces == WATER).sum()),
@@ -1992,6 +2097,7 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
                 "requested_mode": requested_mode,
                 "mode": "orthophoto" if photo is not None and photo.valid.any() else "semantic",
                 "palette": palette, "roofs_enabled": color_roofs,
+                "sports_photo_columns": sports_columns, "large_area_photo_columns": large_area_columns,
                 "colored_terrain_columns": int(photo_columns.sum()),
                 "protected_columns": int(protected.sum()),
                 "mean_delta_e76": float(color_error[photo_columns].mean()) if photo_columns.any() else None,

@@ -55,6 +55,12 @@ Kartierte Straßen- und Bahntunnel erhalten einen begehbaren Querschnitt, Durchl
 - **Gebäude** erhalten nach Größe, Höhe und Klasse Chalet-, Haus-, Werkhallen-,
   Hochhaus- oder Sakral-Stil mit Fenstern, Türen, Gesimsen, Etagen, Möbeln,
   Treppen und bei geeigneten Gebäuden einem begehbaren Keller.
+  Ab 64 Gebäude- und Dachgeometrien verteilt GeoCraft die Berechnung automatisch
+  auf bis zu acht CPU-Prozesse. Im Auftragsprotokoll stehen die Zahl der
+  verarbeiteten Geometrien, der Durchsatz pro Sekunde und die Prozesszahl.
+  Für eine andere Obergrenze vor dem Dashboard-Start in PowerShell beispielsweise
+  `$env:GEOCRAFT_BUILDING_WORKERS = "4"` setzen. Gültig sind 1 bis 32,
+  begrenzt durch die verfügbaren CPUs. Mit 1 läuft die Verarbeitung seriell.
 - **Passierbare Brücken** mit Deck, Geländer und Pfeilern über erhaltenem Wasser.
 - **Kreativ oder Survival:** Letzteres aktiviert Tag-Nacht-Zyklus, Mob-Spawning
   und abbaubare synthetische Rohstoffe. Ausserhalb des Gebietes liegt Leere.

@@ -138,3 +138,19 @@ Waldplatzierung und Innenräume haben Schutzgrenzen.
   Inventare, Quests und fortgeschrittene Gebäudetreppen.
 - Die echte Bathymetrieabdeckung, prozeduralen Annahmen und
   Quelllizenzen werden weiterhin in den Exportmetadaten dokumentiert.
+
+## Detailtiefe pro Domäne
+
+Ein bestehendes Projekt beginnt mit Faktor 1 und der bisherigen Gebäude- und Brückenausstattung. Im Abschnitt **Spielwelt gestalten** lassen sich die fünf Domänen unabhängig anpassen. Der Welt-Charakter legt fest, welche Generatoren mitlaufen.
+
+| Domäne | Einstellungen | Wirkung |
+| --- | --- | --- |
+| Wildnis | Baumdichte 0,25–6 und Unterwuchs 0–6 | Dichte Baumgruppen, Farnlichtungen, Pilzringe und Azaleen auf geeignetem Boden. Ab „Lebendig“. |
+| Unterwasserwelt | Bewuchs und Ruinen 0–6 | Bei 0 bleibt der Seeboden frei. Höhere Werte verdichten Kelp und Seegras. Über 1 kommen in ausreichend tiefem Wasser beleuchtete Kolonnaden hinzu. Ab „Lebendig“. |
+| Unterwelt | Höhlendichte 0–6 und Tiefenfüllung | „Abenteuer“ schneidet bei höherer Dichte größere Kavernen aus. Mit Tiefenfüllung entstehen über dem Fundament bei Y=−64 begehbare, beleuchtete Galerien im Abstand von 16 Höhenblöcken mit Wendeltreppen. Die Dichte bestimmt auch den horizontalen Gangabstand. |
+| Gebäude | Einrichtung 0–4, Geschosshöhe automatisch oder 3–8 Blöcke, Geschosslimit einschließlich Erdgeschoss | Der Innenausbau im Abenteuer-Modus reicht von der leeren Hülle bis zu Lesebuchten, Wintergärten, Mineralienvitrinen und Werkbänken. Geschosslimit 0 nutzt die verfügbare Höhe. Bei individuellen Einstellungen können höhere Gebäudeflügel über einem niedrigen Anbau weitere Etagen erhalten. |
+| Brücken | Ausstattung 0–4 | Vom einfachen Deck bis zur durchgehenden Brüstung mit Ziegelbändern und dichter Beleuchtung. Die Ausstattung folgt vorhandenen Querungen. |
+
+**Ein Labyrinth erzeugen.** „Abenteuer“ wählen, **Untergrund bis zur Weltgrenze Y=−64 füllen** aktivieren und die Höhlendichte beispielsweise auf 4 setzen. Mit **Häuser mit den Minengalerien verbinden** erhalten geeignete trockene Gebäude einen eigenen Abstieg. Unter einem vorhandenen Keller beginnt die Treppe im Kellerboden. Für dichte Innenräume eignen sich Ausbaustufe 4 und eine Geschosshöhe von 3 oder 4 Blöcken. Die Dachhöhe, Platz für den Treppenlauf und der verfügbare Untergrund begrenzen den Ausbau. Der öffentliche Einstieg benötigt eine trockene, freie Stelle. Im Exportprotokoll unter `procedural.cave_entrance`, `features.storeys` und `features.building_cave_links` steht das tatsächliche Ergebnis. Beide Tiefenoptionen sind anfangs ausgeschaltet.
+
+**Sportplätze und einfarbige Areale.** Im Luftbildmodus verwenden Sportplätze standardmäßig die örtlichen RGB-Farben aus swissIMAGE. Das zweite, anfangs ausgeschaltete Häkchen ersetzt große zusammenhängende Flächen desselben Oberflächenmaterials. Gezählt werden über eine gemeinsame Kante verbundene Rasterzellen. Der Schwellwert in Quadratmetern gilt bei jeder Blockauflösung. Ein Gleisareal kann so seine Bildtextur bekommen, während die kartierte Gleislinie erkennbar bleibt. Wo das Bild keine gültigen Pixel liefert, gilt das vorhandene Material. Die Anzahl der tatsächlich per Luftbild belegten Spalten steht unter `coloring`.
