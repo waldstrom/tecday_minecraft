@@ -80,8 +80,8 @@
     },
     {
       "path": "browser/style.css",
-      "sha256": "cb0eb856aa5d84af17094fda0df2e9299159d30fefe28a2ab367cadacddf87b3",
-      "bytes": 4206
+      "sha256": "c22c6c194f61645f784c5bf09da1b53129ca3b70494a04913490be548f23b429",
+      "bytes": 4322
     },
     {
       "path": "browser/vendor/LICENSE.tifffile.txt",
@@ -140,8 +140,8 @@
     },
     {
       "path": "dist/style.css",
-      "sha256": "cb0eb856aa5d84af17094fda0df2e9299159d30fefe28a2ab367cadacddf87b3",
-      "bytes": 4206
+      "sha256": "c22c6c194f61645f784c5bf09da1b53129ca3b70494a04913490be548f23b429",
+      "bytes": 4322
     },
     {
       "path": "dist/vendor/LICENSE.tifffile.txt",
