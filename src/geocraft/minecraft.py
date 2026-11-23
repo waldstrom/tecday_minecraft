@@ -269,8 +269,10 @@ class RegionWriter:
 
 
 def write_level(path: Path, name: str, spawn: tuple[int, int, int],
-                game_mode: str = "creative"):
+                game_mode: str = "creative", creature_mode="default"):
     """Use an air-only flat generator outside the explicitly generated AOI."""
+    from .creatures import validate_settings
+    validate_settings(creature_mode)
     if game_mode not in ("creative", "survival"):
         raise ValueError("Unbekannter Minecraft-Spielmodus.")
     survival = game_mode == "survival"
@@ -303,7 +305,7 @@ def write_level(path: Path, name: str, spawn: tuple[int, int, int],
             "Series": (8, "main"), "Snapshot": (1, 0)}),
         "LevelName": (8, name), "LastPlayed": (4, int(time.time() * 1000)),
         "Time": (4, 6000), "DayTime": (4, 6000), "GameType": (3, 0 if survival else 1),
-        "hardcore": (1, 0), "Difficulty": (1, 1 if survival else 0), "DifficultyLocked": (1, 0),
+        "hardcore": (1, 0), "Difficulty": (1, int((survival and creature_mode == "default") or creature_mode in ("mixed", "hostile"))), "DifficultyLocked": (1, 0),
         "allowCommands": (1, 0 if survival else 1), "initialized": (1, 1),
         "SpawnX": (3, spawn[0]), "SpawnY": (3, spawn[1]), "SpawnZ": (3, spawn[2]),
         "SpawnAngle": (5, 0), "raining": (1, 0), "thundering": (1, 0),

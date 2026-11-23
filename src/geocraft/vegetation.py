@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import time
+import sys
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 import xml.etree.ElementTree as ET
@@ -243,17 +244,23 @@ def download_vegetation_window(asset, destination: Path, *, progress=None, cance
     if pending:
         # A misconfigured proxy could otherwise return an entire ~62 GB COG.
         # Close a 200 response *without reading any body*; allow only byte ranges.
-        with requests.get(url, headers={"Range": "bytes=0-15", "User-Agent": USER_AGENT,
-                          "Accept-Encoding": "identity"}, stream=True, allow_redirects=False,
-                          timeout=(10, 30)) as probe:
-            if probe.status_code != 206 or not probe.headers.get("Content-Range", "").startswith("bytes 0-15/"):
-                raise ValueError("Der LFI-Server unterstützt momentan keine sicheren Bereichsabrufe; kein nationaler Voll-Download wird gestartet.")
+        if sys.platform != "emscripten":
+            with requests.get(url, headers={"Range": "bytes=0-15", "User-Agent": USER_AGENT,
+                              "Accept-Encoding": "identity"}, stream=True, allow_redirects=False,
+                              timeout=(10, 30)) as probe:
+                if probe.status_code != 206 or not probe.headers.get("Content-Range", "").startswith("bytes 0-15/"):
+                    raise ValueError("Der LFI-Server unterstützt momentan keine sicheren Bereichsabrufe; kein nationaler Voll-Download wird gestartet.")
         _check(cancelled)
         done = len(tiles) - len(pending)
         with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tif",
                           GDAL_HTTP_CONNECTTIMEOUT="10", GDAL_HTTP_TIMEOUT="40", GDAL_HTTP_MAX_RETRY="2",
                           GDAL_HTTP_RETRY_DELAY="1", GDAL_HTTP_USERAGENT=USER_AGENT):
-            with rasterio.open("/vsicurl/" + url) as source:
+            if sys.platform == "emscripten":
+                from .browser_cog import open_cog
+                source_context = open_cog(url, asset.get("source_size_bytes"), bounds)
+            else:
+                source_context = rasterio.open("/vsicurl/" + url)
+            with source_context as source:
                 if source.crs is None or source.crs.to_epsg() != 2056 or source.count != 1:
                     raise ValueError("LFI-Quelle ist kein einkanaliges LV95-Höhenraster.")
                 with WarpedVRT(source, crs="EPSG:2056", transform=transform, width=width, height=height,
@@ -287,7 +294,7 @@ def download_vegetation_window(asset, destination: Path, *, progress=None, cance
         with rasterio.open(temporary, "w", driver="GTiff", width=width, height=height, count=1,
                            crs="EPSG:2056", transform=transform, dtype="float32", nodata=-9999,
                            tiled=True, blockxsize=256, blockysize=256,
-                           compress="deflate", predictor=3) as output:
+                           compress="lzw" if sys.platform == "emscripten" else "deflate", predictor=3) as output:
             for index, tile in enumerate(tiles, 1):
                 _check(cancelled)
                 # Each tile is at most 4 MiB. A live memory map prevents Windows from

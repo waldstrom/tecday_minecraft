@@ -41,7 +41,7 @@ def _check(cancelled):
 
 
 def _string(value: str) -> bytes:
-    encoded = value.encode("utf-8")
+    encoded = value if isinstance(value, bytes) else str(value).encode("utf-8")
     if len(encoded) > 65535:
         raise ValueError("Bedrock-NBT-Zeichenkette ist zu lang.")
     return struct.pack("<H", len(encoded)) + encoded
@@ -53,7 +53,7 @@ def _nbt_payload(kind: int, value) -> bytes:
     if kind == 7:
         return struct.pack("<i", len(value)) + bytes(value)
     if kind == 8:
-        return _string(str(value))
+        return _string(value)
     if kind == 9:
         subtype, items = value
         return bytes([subtype]) + struct.pack("<i", len(items)) + b"".join(_nbt_payload(subtype, item) for item in items)
@@ -344,7 +344,9 @@ def _spawn(heights, surfaces, extras):
     raise ValueError("Kein sicherer Minecraft-Startpunkt mit freien Luftblöcken.")
 
 
-def write_bedrock_level(directory: Path, name: str, spawn, game_mode="creative"):
+def write_bedrock_level(directory: Path, name: str, spawn, game_mode="creative", creature_mode="default"):
+    from .creatures import validate_settings
+    validate_settings(creature_mode)
     if game_mode not in ("creative", "survival"):
         raise ValueError("Unbekannter Minecraft-Spielmodus.")
     survival = game_mode == "survival"
@@ -358,9 +360,9 @@ def write_bedrock_level(directory: Path, name: str, spawn, game_mode="creative")
         "LastPlayed": (4, int(time.time())), "RandomSeed": (4, 0),
         "Generator": (3, 2), "FlatWorldLayers": (8, json.dumps(flat, separators=(",", ":"))),
         "GameType": (3, 0 if survival else 1), "ForceGameType": (1, 1),
-        "Difficulty": (3, 1 if survival else 0),
+        "Difficulty": (3, int((survival and creature_mode == "default") or creature_mode in ("mixed", "hostile"))),
         "SpawnX": (3, int(spawn[0])), "SpawnY": (3, int(spawn[1])), "SpawnZ": (3, int(spawn[2])),
-        "Time": (4, 6000), "currentTick": (4, 0), "WorldStartCount": (4, 1),
+        "Time": (4, 6000), "currentTick": (4, 0), "WorldStartCount": (4, 1 if creature_mode == "default" else 2),
         "commandsEnabled": (1, 0 if survival else 1),
         "hasBeenLoadedInCreative": (1, 0 if survival else 1),
         "immutableWorld": (1, 0), "isFromLockedTemplate": (1, 0), "isWorldTemplateOptionLocked": (1, 0),
@@ -426,7 +428,7 @@ def world_metadata(count, records, spawn, floor, ceiling, game_mode):
             "database": "LevelDB manifest and CRC32C-checked uncompressed write-ahead log",
             "education_import": "Intended for compatible Education versions; game import not verified here",
             "runtime_dependencies": [], "outside_aoi": "void flat generator",
-            "limitations": ["Vanilla GeoCraft palette only; no entities, inventories, custom packs or behavior packs.",
+            "limitations": ["Vanilla GeoCraft palette only; no custom entities, inventories, custom packs or behavior packs.",
                             "Minecraft/Education import must be checked on the classroom version."]}
 
 

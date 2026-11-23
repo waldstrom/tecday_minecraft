@@ -1,4 +1,4 @@
-# GeoCraft Studio 1.3
+# GeoCraft Studio 1.4
 
 **Ein Gebiet der Schweiz auswählen, echte Geodaten verbinden und als Minecraft-Welt erkunden.**
 
@@ -17,6 +17,16 @@ keinen Node-Build und keinen laufenden Minecraft-Server.
 ![Die Eigernordwand als Minecraft-Blockmodell aus GeoCraft 1.3](docs/images/eigernordwand-1-3.png)
 
 Eigernordwand, 1536 × 1536 m, 1879 m Höhenunterschied und 3 m pro Block. Die räumliche Vorschau zeigt die exportierten Oberflächenmaterialien. Höhenmodell und Luftbild stammen vom Bundesamt für Landestopografie swisstopo.
+
+## Browser-Version und Kreaturen
+
+Der Ordner [`dist/`](dist/README.md) enthält eine vollständig statische Webapp für FTP-Hosting auf Cyon oder einem anderen HTTPS-Webspace. Die gemeinsame Python-Engine läuft mit Pyodide/WebAssembly in einem Browser-Worker. Dadurch verwenden Desktop und Browser dieselben Geodaten-, Gelände-, Gebäude-, Höhlen- und Exportregeln. Der Browser ist auf **1024 × 1024 Blöcke** begrenzt; das Desktop-Dashboard unterstützt weiterhin bis zu 4096 × 4096.
+
+Der Besatz ist unabhängig von den Landschaftsreglern wählbar: Spielstandard, friedliche Tiere, Tiere und Gegner oder gefährliche Geschöpfe, mit **0–64 zusätzlichen Kreaturen je 16 × 16 Blöcke**. Geeignete Positionen werden anhand der fertigen Blöcke geprüft und in **Java und Bedrock** gespeichert. Teilweise gefüllte Rand-Chunks erhalten einen anteiligen Besatz.
+
+[FTP-Installation, unterstützte Dateien und Browserprüfungen](dist/README.md)
+
+[Prüfbericht mit realem 1024 × 1024-WASM-Export](docs/BROWSER_REVIEW.md)
 
 ## Relief und Weltexport in 1.3
 
@@ -42,7 +52,7 @@ Kartierte Straßen- und Bahntunnel erhalten einen begehbaren Querschnitt, Durchl
 
 ## Schweizer Adventure-Welten
 
-- **Bis 4096 × 4096 Blöcke** statt 1024 × 1024; High-End-Modus mit Warnung
+- **Desktop: bis 4096 × 4096 Blöcke**; High-End-Modus mit Warnung
   zu Rechenzeit, Arbeits- und Festplattenspeicher. Für den Einstieg kleine Ausschnitte wählen.
 - **Drei Detailstufen:** klassisch, lebendig (Wald und Wasser) und Abenteuer
   (zusätzlich unterirdische Höhlen und Rohstoffadern).

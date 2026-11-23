@@ -3,5 +3,15 @@
 *.ps1 text eol=crlf
 *.sh text eol=lf
 *.py text eol=lf
+*.js text eol=lf
+*.cjs text eol=lf
+*.html text eol=lf
+*.css text eol=lf
+*.svg text eol=lf
+browser/vendor/*.txt text eol=lf
+dist/vendor/*.txt text eol=lf
+src/geocraft/fonts/*.txt text eol=lf
 *.png binary
 *.zip binary
+*.whl binary
+*.ttf binary

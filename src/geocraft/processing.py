@@ -12,6 +12,7 @@ import math
 import re
 import shutil
 import sqlite3
+import sys
 import time
 import unicodedata
 import uuid
@@ -235,31 +236,31 @@ def _gdb_features(path, category, bounds, cancelled, generic=False, overview=Fal
         dataset = None
 
 
-def _gdb_features_capi(path, category, bounds, cancelled, generic=False, overview=False, footprints_only=False):
+def _gdb_features_capi(path, category, bounds, cancelled, generic=False, overview=False, footprints_only=False, dll=None):
     import ctypes as C
     import ctypes.util
     import os
     import sys
-    import pyogrio
     from pyproj import CRS, Transformer
     from shapely.geometry import box
     from shapely import from_wkb
     from shapely.ops import transform as geometry_transform
 
-    roots = [Path(pyogrio.__file__).parent.parent / "pyogrio.libs", Path(sys.prefix) / "Library" / "bin",
-             Path(sys.prefix) / "lib"]
-    candidates = [p for root in roots if root.is_dir() for pattern in ("*gdal*.dll", "libgdal*.so*", "libgdal*.dylib")
-                  for p in root.glob(pattern)]
-    found = C.util.find_library("gdal")
-    if found:
-        candidates.append(found)
-    dll = None
-    for candidate in candidates:
-        try:
-            dll = C.CDLL(str(candidate))
-            break
-        except OSError:
-            pass
+    if dll is None:
+        import pyogrio
+        roots = [Path(pyogrio.__file__).parent.parent / "pyogrio.libs", Path(sys.prefix) / "Library" / "bin",
+                 Path(sys.prefix) / "lib"]
+        candidates = [p for root in roots if root.is_dir() for pattern in ("*gdal*.dll", "libgdal*.so*", "libgdal*.dylib")
+                      for p in root.glob(pattern)]
+        found = C.util.find_library("gdal")
+        if found:
+            candidates.append(found)
+        for candidate in candidates:
+            try:
+                dll = C.CDLL(str(candidate))
+                break
+            except OSError:
+                pass
     if dll is None:
         raise ValueError("GDAL-Bibliothek für 3D-FileGDB fehlt. Conda-Installation mit dem Paket gdal verwenden.")
 
@@ -389,6 +390,11 @@ def _gdb_features_capi(path, category, bounds, cancelled, generic=False, overvie
 
 def _vector_features(paths, category, bounds, warnings, cancelled, generic_paths=(), overview=False, footprints_only=False):
     """Spatially filter before reading a national GPKG; preserve 3-D geometry."""
+    import sys
+    if sys.platform == "emscripten":
+        from .browser_vectors import read_features
+        yield from read_features(paths, category, bounds, warnings, cancelled, generic_paths, overview, footprints_only)
+        return
     import pyogrio
     from pyproj import CRS, Transformer
     from shapely.geometry import box
@@ -571,7 +577,15 @@ def _read_height_grid(paths, bounds, resolution, shape, warnings, cancelled, rec
         path = Path(raw)
         if not path.exists():
             raise ValueError(f"Höhenmodell fehlt: {path}")
-        with rasterio.open(path) as src:
+        if sys.platform == "emscripten":
+            from .browser_raster import open_raster
+            receipt = (receipts or {}).get(str(path.resolve()), {})
+            receipt_crs = "EPSG:2056" if (receipt.get("proj:epsg", receipt.get("epsg")) == 2056
+                                         and receipt.get("collection") == "ch.swisstopo.swissbathy3d") else None
+            source_context = open_raster(path, bounds, source_crs=receipt_crs)
+        else:
+            source_context = rasterio.open(path)
+        with source_context as src:
             crs = src.crs
             if not crs:
                 receipt = (receipts or {}).get(str(path.resolve()), {})
@@ -592,7 +606,7 @@ def _read_height_grid(paths, bounds, resolution, shape, warnings, cancelled, rec
             reproject(source=rasterio.band(src, 1), destination=tile,
                       src_transform=src.transform, src_crs=crs, src_nodata=src.nodata,
                       dst_transform=window_transform(window, transform), dst_crs="EPSG:2056", dst_nodata=np.nan,
-                      resampling=getattr(Resampling, resampling), num_threads=2)
+                      resampling=getattr(Resampling, resampling), num_threads=1 if sys.platform == "emscripten" else 2)
             valid = np.isfinite(tile)
             np.copyto(result[window.toslices()], tile, where=valid)
     return result
@@ -874,7 +888,10 @@ def _add_bridge(feature, rule, extras, heights, surfaces, bounds, resolution,
 def _triangles(polygon):
     """Triangulate a planar 3-D polygon in its most stable projection, with holes."""
     import numpy as np
-    from shapely import constrained_delaunay_triangles
+    if sys.platform == "emscripten":
+        from .browser_geometry import constrained_delaunay_triangles
+    else:
+        from shapely import constrained_delaunay_triangles
     from shapely.geometry import Polygon
     coords = np.asarray(polygon.exterior.coords, dtype=float)
     if coords.shape[1] < 3:
@@ -1212,6 +1229,23 @@ def _preview(path, elevation, top, demo):
     return im
 
 
+def _preview_font(size):
+    """Keep German preview labels legible without operating-system fonts."""
+    from PIL import ImageFont
+    bundled = Path(__file__).with_name("fonts") / "DejaVuSans-Latin.ttf"
+    for name in (str(bundled), "DejaVuSans.ttf", "Arial.ttf",
+                 "C:/Windows/Fonts/arial.ttf",
+                 "/System/Library/Fonts/Supplemental/Arial.ttf"):
+        try:
+            return ImageFont.truetype(name, size)
+        except OSError:
+            pass
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:
+        return ImageFont.load_default()
+
+
 def _isometric_preview(path, top, zbuf, floors, demo, cancelled=None):
     """Deterministic surface preview; resolution is bounded independently of AOI.
 
@@ -1219,7 +1253,7 @@ def _isometric_preview(path, top, zbuf, floors, demo, cancelled=None):
     displayed color comes from an exported material. No external art is used.
     """
     import numpy as np
-    from PIL import Image, ImageDraw, ImageFont
+    from PIL import Image, ImageDraw
     stride = max(1, math.ceil(max(top.shape) / 144))
     rows, cols = math.ceil(top.shape[0] / stride), math.ceil(top.shape[1] / stride)
     reduced_h = np.zeros((rows, cols), dtype=float)
@@ -1272,18 +1306,7 @@ def _isometric_preview(path, top, zbuf, floors, demo, cancelled=None):
                 draw.polygon([p01, p11, point(c + 1, r + 1, next_z), point(c, r + 1, next_z)],
                              fill=tuple(np.clip(rgb * .79, 0, 255).astype(int)))
             draw.polygon([p00, p10, p11, p01], fill=tuple(rgb.astype(int)))
-    def label_font(size):
-        for name in ("DejaVuSans.ttf", "Arial.ttf", "C:/Windows/Fonts/arial.ttf",
-                     "/System/Library/Fonts/Supplemental/Arial.ttf"):
-            try:
-                return ImageFont.truetype(name, size)
-            except OSError:
-                pass
-        try:
-            return ImageFont.load_default(size=size)
-        except TypeError:
-            return ImageFont.load_default()
-    title_font, note_font = label_font(24), label_font(16)
+    title_font, note_font = _preview_font(24), _preview_font(16)
     draw.text((36, 24), "GEOCRAFT / DEINE WELT IN BLÖCKEN", font=title_font, fill=(31, 61, 46))
     label = "Synthetische Offline-Demo" if demo else "Aus deinen Geodaten und exportierten Blockmaterialien"
     draw.text((36, 756), label, font=note_font, fill=(31, 61, 46))
@@ -2035,7 +2058,8 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
         bedrock_world = staging / (world_folder + "-Bedrock") if bedrock_enabled else None
         world_info, bedrock_info = export_worlds(world if java_enabled else None, bedrock_world,
             str(project.get("name", "GeoCraft-Welt")), heights, surfaces, extras, depth, detail,
-            game_mode, lambda f, m: progress(65 + f * 27, m), cancelled)
+            game_mode, lambda f, m: progress(65 + f * 27, m), cancelled,
+            creature_mode=options.creature_mode, creature_density=options.creature_density, seed=world_seed)
         progress(93, "Vorschau und Metadaten erzeugen")
         visible_materials, visible_heights = _top_surface(surfaces, extras, heights)
         im = _preview(staging / "preview.png", elevation, visible_materials, demo)
@@ -2157,9 +2181,7 @@ def _process_project(project: dict, data_dir: Path, output_dir: Path,
                 "Formatziel: Bedrock 1.20.50 oder kompatible neuere Education-Version.\n"
                 "Die normale Welt enthält keine Mods, Behavior Packs oder experimentellen Funktionen.\n"
                 "Spielmodus: " + game_mode + ".\n"
-                + ("Survival: Schwierigkeit einfach, Mobs und Tag-Nacht-Zyklus aktiviert.\n"
-                   if game_mode == "survival" else
-                   "Kreativmodus: friedliche Schwierigkeit und festes Tageslicht.\n")
+                + f"Kreaturenprofil: {options.creature_mode}.\n"
                 + "Ausserhalb des gewählten Gebiets liegt eine leere Welt.\n"
                 "Vor der Unterrichtsstunde den Import auf einem Schulgerät mit der tatsächlich eingesetzten Version prüfen.\n",
                 encoding="utf-8")

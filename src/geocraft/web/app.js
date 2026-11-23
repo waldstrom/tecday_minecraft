@@ -35,19 +35,20 @@ const DATASET_KEYS = ["dem", "orthophoto", "vegetation", "forest_mix", "habitat"
 const EDITABLE_IDS = ["project-name", "center-x", "center-y", "area-width", "area-height", "resolution", "vertical-scale", "base-y", "terrain-depth", "color-mode", "material-palette", "orthophoto-year", "color-roofs", ...DATASET_KEYS.map((key) => `dataset-${key}`)];
 EDITABLE_IDS.push("relief-mode", "edition", "detail-mode", "forest-density", "world-seed", "facade-details", "game-mode", "rtx-export");
 const DETAIL_NUMBERS = {
+  "creature-density": 2,
   "understory-density": 1, "water-density": 1, "cave-density": 1,
   "building-detail": 1, "bridge-detail": 1, "floor-height": 0, "max-storeys": 0,
   "photo-area-m2": 2500,
 };
 const DETAIL_CHECKS = {"full-depth": false, "building-cave-links": false, "photo-sports": true, "photo-large-areas": false};
-EDITABLE_IDS.push(...Object.keys(DETAIL_NUMBERS), ...Object.keys(DETAIL_CHECKS));
+EDITABLE_IDS.push("creature-mode", ...Object.keys(DETAIL_NUMBERS), ...Object.keys(DETAIL_CHECKS));
 const FORM_DEFAULTS = {
   "project-name": "Meine Welt", "center-x": 2630500, "center-y": 1267500,
   "area-width": 512, "area-height": 512, resolution: 2, "vertical-scale": 1,
   "relief-mode": "auto", edition: "both", "base-y": 48, "terrain-depth": 40, "color-mode": "orthophoto",
   "material-palette": "balanced", "orthophoto-year": "",
   "detail-mode": "adventure", "forest-density": 1, "world-seed": 7139,
-  "game-mode": "creative", ...DETAIL_NUMBERS,
+  "game-mode": "creative", "creature-mode": "default", ...DETAIL_NUMBERS,
 };
 
 function element(tag, className, text) {
@@ -186,7 +187,7 @@ function payload() {
     ...Object.fromEntries(Object.keys(DETAIL_CHECKS).map(id => [id.replaceAll("-", "_"), $(id).checked])),
     world_seed: number("world-seed"),
     facade_details: $("facade-details").checked,
-    game_mode: $("game-mode").value,
+    game_mode: $("game-mode").value, creature_mode: $("creature-mode").value,
     rtx_export: $("rtx-export").checked,
     export_formats: ["bedrock", "java"].includes($("edition").value) ? [$("edition").value] : ["bedrock", "java"],
     semantic_sources: state.semanticSources,
@@ -273,7 +274,7 @@ function setForm(project) {
     "orthophoto-year": project.orthophoto_year ?? "",
     "detail-mode": project.detail_mode ?? "adventure", "forest-density": project.forest_density ?? 1,
     "world-seed": project.world_seed ?? 7139,
-    "game-mode": project.game_mode ?? "creative",
+    "game-mode": project.game_mode ?? "creative", "creature-mode": project.creature_mode ?? "default",
   };
   for (const [id, value] of Object.entries(values)) {
     if (id === "resolution" && !Array.from($(id).options).some((option) => Number(option.value) === Number(value))) {

@@ -1,0 +1,1 @@
+self.GEOCRAFT_RUNTIME = {"cdn": "https://cdn.jsdelivr.net/pyodide/v0.29.3/full/", "packages": ["numpy", "scipy", "shapely", "rasterio", "fiona", "pyproj", "pillow", "pydantic", "sqlite3", "requests", "google-crc32c", "lzma"], "wheels": [{"file": "./vendor/tifffile-2025.6.11-py3-none-any.whl", "sha256": "32effb78b10b3a283eb92d4ebf844ae7e93e151458b0412f38518b4e6d2d7542"}]};

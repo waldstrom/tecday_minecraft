@@ -133,6 +133,10 @@
                 <div><label for="game-mode">Spielmodus</label><select id="game-mode"><option value="creative" selected>Kreativ · sicher für den Unterricht</option><option value="survival">Survival · Monster, Tag & Nacht, Rohstoffe</option></select></div>
                 <p class="field-hint generator-game-hint">Survival ist spielbar im generierten Gebiet. Jenseits des Ausschnitts liegt eine leere Welt – für längere Abenteuer ein grosses Gebiet wählen.</p>
               </div>
+              <div class="field-grid two">
+                <div><label for="creature-mode">Geschöpfe</label><select id="creature-mode"><option value="default">Spielstandard</option><option value="peaceful">Friedliche Tiere</option><option value="mixed">Tiere und Gegner</option><option value="hostile">Gefährliche Geschöpfe</option></select></div>
+                <div><label for="creature-density">Besatz je 16 × 16 Blöcke</label><input id="creature-density" type="number" min="0" max="64" step="0.25" value="2"></div>
+              </div><p class="field-hint">Bis zu 64 Geschöpfe pro Chunk. Eine volle 1024er-Welt kann so bis zu 262.144 Tiere oder Gegner enthalten. Hoher Besatz beansprucht vor allem das Spielgerät.</p>
               <label for="edition">Exportformat</label>
               <select id="edition"><option value="both">Bedrock / Education und Java</option><option value="bedrock">Nur Bedrock / Education (.mcworld)</option><option value="java">Nur Java (.zip)</option></select>
               <label class="rtx-experiment"><input type="checkbox" id="rtx-export"><span><strong>✧ RTX-Welt zusätzlich exportieren <em>EXPERIMENTELL</em></strong><small>Eigene .mcworld mit PBR-Resource-Pack und separate .mcpack. Nur Bedrock für Windows mit RTX-fähiger Grafikkarte. Education/Java bleiben unverändert.</small></span></label>
@@ -164,7 +168,10 @@
     </main>
   </div>
   <aside class="fhnw-signature" aria-label="FHNW, Institut Geomatik, Gruppe Jordan, Adrian Meyer">
-    <b aria-hidden="true">n¦w</b><i aria-hidden="true">⏟</i><span>Institut<br>Geomatik</span><i aria-hidden="true">⏟</i><span>Gruppe<br>Jordan</span><i aria-hidden="true">⏟</i><span>Adrian<br>Meyer</span>
+    <a href="https://www.fhnw.ch/" aria-label="FHNW"><img src="/static/fhnw-logo.svg" alt="FHNW"></a>
+    <i aria-hidden="true">⏟</i><a href="https://www.fhnw.ch/de/architektur-bau-geomatik/ueber-uns/institute/geomatik">Institut<br>Geomatik</a>
+    <i aria-hidden="true">⏟</i><a href="https://www.fhnw.ch/de/architektur-bau-geomatik/ueber-uns/portrait-organisation/personen/denis-jordan">Gruppe<br>Jordan</a>
+    <i aria-hidden="true">⏟</i><a href="https://www.fhnw.ch/de/architektur-bau-geomatik/ueber-uns/portrait-organisation/personen/adrian-meyer">Adrian<br>Meyer</a>
   </aside>
   <div class="toast" id="toast" role="status" hidden></div>
 </body>

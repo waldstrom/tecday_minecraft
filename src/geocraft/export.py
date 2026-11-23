@@ -1,4 +1,5 @@
 """Stream the same terrain, structures and vegetation to each requested edition."""
+from collections import Counter
 from contextlib import ExitStack
 from pathlib import Path
 
@@ -9,7 +10,9 @@ from .minecraft import MAX_Y, MIN_Y
 
 
 def export_worlds(java_dir, bedrock_dir, name, heights, surfaces, extras, terrain_depth,
-                  detail, game_mode, progress=None, cancelled=None, spawn=None):
+                  detail, game_mode, progress=None, cancelled=None, spawn=None, *, creature_mode="default", creature_density=2., seed=7139):
+    from .creatures import populate, java_entities, bedrock_records, validate_settings
+    creature_density = validate_settings(creature_mode, creature_density)
     heights, surfaces = np.asarray(heights), np.asarray(surfaces)
     if heights.ndim != 2 or not heights.size or heights.shape != surfaces.shape:
         raise ValueError("Höhen- und Materialraster müssen dieselbe zweidimensionale Form besitzen.")
@@ -38,6 +41,7 @@ def export_worlds(java_dir, bedrock_dir, name, heights, surfaces, extras, terrai
     czs = range(z0 // 16, (z0 + ny - 1) // 16 + 1)
     total = len(cxs) * len(czs)
     regions, count, ceiling = {}, 0, MIN_Y
+    entity_regions, species = {}, Counter()
     with ExitStack() as stack:
         if bedrock_dir:
             db = bedrock.LevelDBJournal(bedrock_dir / "db")
@@ -54,9 +58,23 @@ def export_worlds(java_dir, bedrock_dir, name, heights, surfaces, extras, terrai
                 if overlay:
                     bottom = min(bottom, (overlay.low_key >> 8) + MIN_Y)
                     top = max(top, (overlay.high_key >> 8) + MIN_Y)
+                if creature_mode != "default":
+                    top += 2  # Include standing room above roofs and section-edge terrain.
                 y0, y1 = bottom // 16 * 16, min(MAX_Y + 1, (top // 16 + 1) * 16)
                 ceiling = max(ceiling, y1 - 1)
                 blocks = worldgen.fill_chunk(cx, cz, heights, surfaces, extras, floor, y0, y1, detail)
+                if creature_mode != "default":
+                    mobs = populate(cx, cz, blocks, y0, heights, extras, spawn, seed, creature_mode, creature_density)
+                    species.update(mob.species for mob in mobs)
+                    if mobs and java_dir:
+                        region = (cx // 32, cz // 32)
+                        if region not in entity_regions:
+                            path = java_dir / "entities" / f"r.{region[0]}.{region[1]}.mca"
+                            entity_regions[region] = minecraft.RegionWriter(path)
+                            stack.callback(entity_regions[region].close)
+                        entity_regions[region].add(cx, cz, java_entities(cx, cz, mobs, seed))
+                    if mobs and bedrock_dir:
+                        db.put_batch(bedrock_records(cx, cz, mobs))
                 if java_dir:
                     region = (cx // 32, cz // 32)
                     if region not in regions:
@@ -74,11 +92,16 @@ def export_worlds(java_dir, bedrock_dir, name, heights, surfaces, extras, terrai
             db.close()
     java = bed = None
     if java_dir:
-        minecraft.write_level(java_dir, name, spawn, game_mode)
+        minecraft.write_level(java_dir, name, spawn, game_mode, creature_mode)
         java = dict(chunks=count, regions=len(regions), spawn=list(spawn), floor_y=floor,
                     ceiling_y=ceiling, data_version=minecraft.DATA_VERSION,
                     minecraft_version=minecraft.GAME_VERSION, game_mode=game_mode)
     if bedrock_dir:
-        bedrock.write_bedrock_level(bedrock_dir, name, spawn, game_mode)
+        bedrock.write_bedrock_level(bedrock_dir, name, spawn, game_mode, creature_mode)
         bed = bedrock.world_metadata(count, db.sequence, spawn, floor, ceiling, game_mode)
+    for metadata in (java, bed):
+        if metadata is not None:
+            metadata["creatures"] = dict(species)
+            metadata["creature_mode"] = creature_mode
+            metadata["creature_density_per_chunk"] = creature_density
     return java, bed

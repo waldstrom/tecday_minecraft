@@ -19,6 +19,8 @@ class ProceduralOptions(BaseModel):
     cave_density: float = Field(default=1., ge=0., le=6.)
     building_detail: int = Field(default=1, ge=0, le=4)
     bridge_detail: int = Field(default=1, ge=0, le=4)
+    creature_mode: Literal["default", "peaceful", "mixed", "hostile"] = "default"
+    creature_density: float = Field(default=2., ge=0., le=64.)
     full_depth: bool = False
     building_cave_links: bool = False
     floor_height: Literal[0, 3, 4, 5, 6, 7, 8] = 0

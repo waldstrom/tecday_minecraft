@@ -9,7 +9,7 @@ __pycache__/
 .coverage
 htmlcov/
 build/
-dist/
+dist/runtime/
 *.log
 .DS_Store
 Thumbs.db

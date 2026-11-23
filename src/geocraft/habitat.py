@@ -15,6 +15,7 @@ import json
 import math
 import re
 import shutil
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -281,7 +282,7 @@ def download_habitat_window(asset, destination: Path, *, progress=None, cancelle
         progress(5, f"WSL-Lebensraumkarte: {len(tiles)} Startkacheln im Hintergrund abrufen")
     # Query only the AOI. A 200-hit response might be truncated even when its
     # polygons happen to cover all cells, so it must *never* be used as final.
-    from concurrent.futures import ThreadPoolExecutor
+    from .parallel import io_map
 
     def query(tile):
         _check(cancelled)
@@ -294,7 +295,7 @@ def download_habitat_window(asset, destination: Path, *, progress=None, cancelle
             return True, False
 
     workers = 3 if len(tiles) >= 16 else 1
-    with ThreadPoolExecutor(max_workers=workers) as pool:
+    with io_map(workers) as map_items:
         while pending:
             _check(cancelled)
             remaining = MAX_QUERIES - request_count
@@ -303,7 +304,7 @@ def download_habitat_window(asset, destination: Path, *, progress=None, cancelle
                                  "Ausschnitt verkleinern oder die Auflösung reduzieren. Zwischengespeicherte Kacheln bleiben erhalten.")
             batch = [pending.pop() for _ in range(min(workers, remaining, len(pending)))]
             # Read in tile order for deterministic mosaics even when responses arrive out of order.
-            for tile, (split, reused) in zip(batch, pool.map(query, batch)):
+            for tile, (split, reused) in zip(batch, map_items(query, batch)):
                 _check(cancelled)
                 request_count += 1
                 network_count += not reused
@@ -337,7 +338,7 @@ def download_habitat_window(asset, destination: Path, *, progress=None, cancelle
         with rasterio.open(temporary, "w", driver="GTiff", width=width, height=height, count=1,
                            crs="EPSG:2056", transform=transform, dtype="uint16", nodata=0,
                            tiled=True, blockxsize=256, blockysize=256,
-                           compress="deflate", predictor=2) as output:
+                           compress="lzw" if sys.platform == "emscripten" else "deflate", predictor=2) as output:
             for index, tile in enumerate(leaves, 1):
                 _check(cancelled)
                 query_bounds = tile_bounds(bounds, resolution, tile)
