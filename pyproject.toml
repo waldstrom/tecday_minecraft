@@ -28,7 +28,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8,<10", "httpx>=0.27,<1", "nbtlib>=2,<3"]
+dev = ["pytest>=8,<10", "httpx>=0.27,<1", "nbtlib>=2,<3", "fiona>=1.9,<2", "tifffile==2025.6.11"]
 
 [project.scripts]
 geocraft = "geocraft.__main__:main"
@@ -37,7 +37,7 @@ geocraft = "geocraft.__main__:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-geocraft = ["web/*"]
+geocraft = ["web/*", "fonts/*.ttf", "fonts/*.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

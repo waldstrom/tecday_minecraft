@@ -5,18 +5,18 @@
   "files": [
     {
       "path": ".gitattributes",
-      "sha256": "da5293232b060d31194e757d6bbc6cdce0aedd41075388750e594e0cd3678035",
-      "bytes": 112
+      "sha256": "ca1de903de659f6ab0304d3f4cf67622095294043cd4b0f090710fc49fe80d93",
+      "bytes": 328
     },
     {
       "path": ".github/workflows/tests.yml",
-      "sha256": "1875ea1b014a2e3c1a9241515c96de6acb3fb0795d4f60fb17ab54476315244d",
-      "bytes": 1716
+      "sha256": "d483746954663184f62a55def93314457bba1e8945e8230ced3479177e1d3856",
+      "bytes": 2680
     },
     {
       "path": ".gitignore",
-      "sha256": "f3c148907bedc6c019241d002b0b0aa49f1bfa1a11fbb69f93e00c13fa8b1cbe",
-      "bytes": 156
+      "sha256": "35d10a30877c3235852fc63db35bb9802d7764b7b0c5a9cbbbfa6cfcd6cc31ec",
+      "bytes": 164
     },
     {
       "path": "Diagnose.bat",
@@ -35,8 +35,8 @@
     },
     {
       "path": "README.md",
-      "sha256": "ffe498c0b5d960276c9abfd380e35336113a2f5e06c195c387f952fc78fd54a3",
-      "bytes": 27127
+      "sha256": "04e96331a42c537c83e3bbdb1b5a8f2edda43108b9426efe6e4daae6a4cc9c8e",
+      "bytes": 28142
     },
     {
       "path": "START_HIER.txt",
@@ -57,6 +57,116 @@
       "path": "Update_Environment.bat",
       "sha256": "963d7567b4a1ec20a6db10a51d3e15ba99253e8be8039b4c7e910f5e7e7d2e20",
       "bytes": 212
+    },
+    {
+      "path": "browser/app.js",
+      "sha256": "d279d4b574d284067b9ea1f190f76bfb83a3b157c88b3e3918b13a79ae621637",
+      "bytes": 11312
+    },
+    {
+      "path": "browser/fhnw-logo.svg",
+      "sha256": "868b3e999c967514c1e7e416cca30686f62a213c95245f55798b7da3cf393620",
+      "bytes": 6295
+    },
+    {
+      "path": "browser/index.html",
+      "sha256": "ae809f0e419554e8a5ba10c18edf26058e7f0ac8361eb6dac2ffe32f8624d95e",
+      "bytes": 3862
+    },
+    {
+      "path": "browser/ranges.js",
+      "sha256": "f1af21f33f54f2e0abdc2f8207ed22dfe07a1ebdfbe7674d7eb6bd2b8fae5305",
+      "bytes": 2812
+    },
+    {
+      "path": "browser/style.css",
+      "sha256": "cb0eb856aa5d84af17094fda0df2e9299159d30fefe28a2ab367cadacddf87b3",
+      "bytes": 4206
+    },
+    {
+      "path": "browser/vendor/LICENSE.tifffile.txt",
+      "sha256": "7c2537a6f10b9fd5e847c30f00b782ce158129d1e04729e842431e3326344df9",
+      "bytes": 1529
+    },
+    {
+      "path": "browser/vendor/tifffile-2025.6.11-py3-none-any.whl",
+      "sha256": "32effb78b10b3a283eb92d4ebf844ae7e93e151458b0412f38518b4e6d2d7542",
+      "bytes": 230800
+    },
+    {
+      "path": "browser/vendor/tifffile.json",
+      "sha256": "4ba9196be52bd8d7497abc6c44bfcdf3976e225b327efaadb18eed8c3e198ded",
+      "bytes": 364
+    },
+    {
+      "path": "browser/worker.js",
+      "sha256": "fe36348ce4a119238cbcec9044185b0accd7ad855a26b1752929b7771717a6fe",
+      "bytes": 4911
+    },
+    {
+      "path": "dist/README.md",
+      "sha256": "e0ddd705a036c7e286c9a9db564fcc3dae8534b3e60dafe0e8da1d2e81daf632",
+      "bytes": 7902
+    },
+    {
+      "path": "dist/app.js",
+      "sha256": "d279d4b574d284067b9ea1f190f76bfb83a3b157c88b3e3918b13a79ae621637",
+      "bytes": 11312
+    },
+    {
+      "path": "dist/fhnw-logo.svg",
+      "sha256": "868b3e999c967514c1e7e416cca30686f62a213c95245f55798b7da3cf393620",
+      "bytes": 6295
+    },
+    {
+      "path": "dist/geocraft.zip",
+      "sha256": "ba7196817d2fbf2d1251258c4a1175f341ae1fc935bf11a5383700e19d6df3e9",
+      "bytes": 639657
+    },
+    {
+      "path": "dist/index.html",
+      "sha256": "7f2f83ee38205c2de0411ab234a56fb23f7088b6ab11f71c5a72fceca78e00b9",
+      "bytes": 13886
+    },
+    {
+      "path": "dist/ranges.js",
+      "sha256": "f1af21f33f54f2e0abdc2f8207ed22dfe07a1ebdfbe7674d7eb6bd2b8fae5305",
+      "bytes": 2812
+    },
+    {
+      "path": "dist/runtime-config.js",
+      "sha256": "93ae774838af3ad09a51fb03f4a61d3331afcecb1090cc9b1cff75e6956a9a1a",
+      "bytes": 375
+    },
+    {
+      "path": "dist/style.css",
+      "sha256": "cb0eb856aa5d84af17094fda0df2e9299159d30fefe28a2ab367cadacddf87b3",
+      "bytes": 4206
+    },
+    {
+      "path": "dist/vendor/LICENSE.tifffile.txt",
+      "sha256": "7c2537a6f10b9fd5e847c30f00b782ce158129d1e04729e842431e3326344df9",
+      "bytes": 1529
+    },
+    {
+      "path": "dist/vendor/tifffile-2025.6.11-py3-none-any.whl",
+      "sha256": "32effb78b10b3a283eb92d4ebf844ae7e93e151458b0412f38518b4e6d2d7542",
+      "bytes": 230800
+    },
+    {
+      "path": "dist/vendor/tifffile.json",
+      "sha256": "4ba9196be52bd8d7497abc6c44bfcdf3976e225b327efaadb18eed8c3e198ded",
+      "bytes": 364
+    },
+    {
+      "path": "dist/worker.js",
+      "sha256": "fe36348ce4a119238cbcec9044185b0accd7ad855a26b1752929b7771717a6fe",
+      "bytes": 4911
+    },
+    {
+      "path": "docs/BROWSER_REVIEW.md",
+      "sha256": "96d43d76a46f5354f5580143ed02e0c6c75850dd623f98e83d723cac819877c7",
+      "bytes": 5865
     },
     {
       "path": "docs/FME_PORTING.md",
@@ -119,14 +229,19 @@
       "bytes": 39935
     },
     {
+      "path": "docs/validation/browser-1024.json",
+      "sha256": "a8d2b6c386071a8c1b9920a33fb327506f6f4efebcc5381ec7998b2dc2965c79",
+      "bytes": 4231
+    },
+    {
       "path": "environment.yml",
       "sha256": "78bccca6dc35dd89f438379880c3f7fe3812da0a204385af32029c71fbbaf005",
       "bytes": 439
     },
     {
       "path": "pyproject.toml",
-      "sha256": "ea9a9c592900611eed32d356ecf807f195c06f46b99e08804d595730a892383e",
-      "bytes": 1046
+      "sha256": "38e34dc2ceeb5725ebd300f9109cacfb8407f6c4288aa74c9cf0c8f2fd10435f",
+      "bytes": 1116
     },
     {
       "path": "reference/workbench_inventory.json",
@@ -137,6 +252,11 @@
       "path": "requirements.txt",
       "sha256": "35a821a70a16eebf6cfc07c1eda37eb65ece8f896f33bc9cb81450dc3b248b9f",
       "bytes": 133
+    },
+    {
+      "path": "scripts/build_browser.py",
+      "sha256": "679777e911dc748ea9e16a2168f19df1812ac8c4aa23203f1d927205e7ce8ab2",
+      "bytes": 5825
     },
     {
       "path": "scripts/common.ps1",
@@ -190,18 +310,48 @@
     },
     {
       "path": "src/geocraft/bedrock.py",
-      "sha256": "4275856f730bf8f9d77f6128f41d407c6d88bc1cc833c25cd73c64981c05a3eb",
-      "bytes": 21292
+      "sha256": "074b9698233bece867675d6593191ed719773eb729276d69a28b520e63427bf2",
+      "bytes": 21549
+    },
+    {
+      "path": "src/geocraft/browser_cog.py",
+      "sha256": "aff6df5e9bfe046804e674c836317fdbac5e87ff696b057414fa51fe3eb38bd6",
+      "bytes": 3904
+    },
+    {
+      "path": "src/geocraft/browser_geometry.py",
+      "sha256": "2e1dbe27a604403fcf7cce69dad2c1ddc3e89ba2e59f8b0e8fb51e8cd9e88299",
+      "bytes": 3070
+    },
+    {
+      "path": "src/geocraft/browser_raster.py",
+      "sha256": "b3307f895321e5b07524c80958aeadf12d9c4945003c01c1c7a4c2d4b66d8f24",
+      "bytes": 12777
+    },
+    {
+      "path": "src/geocraft/browser_run.py",
+      "sha256": "0e0158c0cfa51b258cde6fab17fbd4eb0ef6dc0d5396fa1be7330ae78771eb5f",
+      "bytes": 4686
+    },
+    {
+      "path": "src/geocraft/browser_vectors.py",
+      "sha256": "2f119251041e26b4376c15160b46c44f764c36682b89709adcdb3cb70965e11a",
+      "bytes": 5645
     },
     {
       "path": "src/geocraft/buildings.py",
-      "sha256": "f7f5e90f45d35c49976c4f14d866108832ee0d790a10cde5b54d87d5c36331a7",
-      "bytes": 8247
+      "sha256": "9aebf1f3558165b67a3414042f0d60f40deab18e1e96911a8aa63eabf41d1ea3",
+      "bytes": 8357
     },
     {
       "path": "src/geocraft/catalog.py",
-      "sha256": "c41a5ea0e492314d4b14c5ce3aaf9e3d3d1682e96cdd52f63767edb304621fdf",
-      "bytes": 24317
+      "sha256": "68da9a185f034ee1e34cc21a907153aced96418af42ada241707fc843c0c34df",
+      "bytes": 24278
+    },
+    {
+      "path": "src/geocraft/creatures.py",
+      "sha256": "3a90f0d438ce7e2992d63688fc21ab420a628e492867cbac3efe1ca852a0580b",
+      "bytes": 7036
     },
     {
       "path": "src/geocraft/demo.py",
@@ -210,13 +360,23 @@
     },
     {
       "path": "src/geocraft/downloads.py",
-      "sha256": "19150e2e581d2565a7260bf260bb23d0e7eba991866fad425f5a231ed2d870b5",
-      "bytes": 23218
+      "sha256": "a9d6e65e2d13ffe640724d5606906eb047297c320dc43f6e58b6256c7c036ad9",
+      "bytes": 26561
     },
     {
       "path": "src/geocraft/export.py",
-      "sha256": "8c4791d39fd6c99abf289da926e4304d28c0c0137c109d19bcfaf460b648b39f",
-      "bytes": 4457
+      "sha256": "1a4e135fcaebf9e7e2e844e8db5977d556e587a6823c9082d8121337c56d84a9",
+      "bytes": 6000
+    },
+    {
+      "path": "src/geocraft/fonts/DejaVuSans-Latin.ttf",
+      "sha256": "ae87a03a360c60d07b189a89c25b17b210d2d176132055eb76885e13d21bce8c",
+      "bytes": 81300
+    },
+    {
+      "path": "src/geocraft/fonts/LICENSE-DejaVu.txt",
+      "sha256": "735fe41a53b00c75bb2e1a3ba16f1e6f8c6aff852368a22f5b217c4469617ab0",
+      "bytes": 2757
     },
     {
       "path": "src/geocraft/galleries.py",
@@ -225,8 +385,8 @@
     },
     {
       "path": "src/geocraft/habitat.py",
-      "sha256": "4a580f718c32c95ea41d72f3660e54c7bf829acaf36dc25093f00cb9d94cf1ca",
-      "bytes": 25140
+      "sha256": "ba976f8ac44ee22516d6cf9165038194bd4f266b12b6e7f89f9100aeaff08b8d",
+      "bytes": 25155
     },
     {
       "path": "src/geocraft/jobs.py",
@@ -240,18 +400,18 @@
     },
     {
       "path": "src/geocraft/minecraft.py",
-      "sha256": "416606de9b07228b000a2732070341e13c4c336c5b27fe342b5d9071effb4e60",
-      "bytes": 20135
+      "sha256": "1afd3eeba53c99c707509eecfea24b2591c51864d1b64fa7e1526d9e1447104a",
+      "bytes": 20309
     },
     {
       "path": "src/geocraft/models.py",
-      "sha256": "a3219f3520ac2e0db9a68e3a29fed61dcc313df6a845ca59288a8d02aa7b40c2",
-      "bytes": 5744
+      "sha256": "4e58e5769bde9b83f358d725f29024fe414c53f2894f0d9dde24c79df75ed0c0",
+      "bytes": 5889
     },
     {
       "path": "src/geocraft/orthophoto.py",
-      "sha256": "e38710b1725eff407b8703ef3350c6482130355c9d3ddfbf98ecb11f3f43480e",
-      "bytes": 14756
+      "sha256": "c8ee7fb183a129064cd149982fcf2caa1fc0bd37ae96ae704c2db9f220c03f7a",
+      "bytes": 14973
     },
     {
       "path": "src/geocraft/osm.py",
@@ -264,14 +424,19 @@
       "bytes": 4487
     },
     {
+      "path": "src/geocraft/parallel.py",
+      "sha256": "b2f38bee3cd572709d0df4bdabbe77c9c95f39efd1faa33b5a9c39a1e6a37a7e",
+      "bytes": 381
+    },
+    {
       "path": "src/geocraft/passages.py",
       "sha256": "0f4fbdb7716914606cd38164944dc930a86c08d02c45ec8ddf7ed22086571346",
       "bytes": 11270
     },
     {
       "path": "src/geocraft/processing.py",
-      "sha256": "3556fc91d3fcd13294a9c885fc3686f5ac5227be7842b872af4dbade4a177e79",
-      "bytes": 126378
+      "sha256": "81bcedf5aef794762205cb9de22c4f9f117b53949d40ec319a9b0fb7ea41e992",
+      "bytes": 127476
     },
     {
       "path": "src/geocraft/project_maps.py",
@@ -315,23 +480,28 @@
     },
     {
       "path": "src/geocraft/vegetation.py",
-      "sha256": "39a3d25ecf46dcac0092c757995f103b8088af4a18c4dcf87e697bcde294c462",
-      "bytes": 18751
+      "sha256": "51ca7439d5ab624cfc57794e138ea2e928f8a65b9abc19f3c23872571ab44d5d",
+      "bytes": 19114
     },
     {
       "path": "src/geocraft/web/app.js",
-      "sha256": "55bc5bf8b36047b86cb88823b6fee7bafd5130368749cea3b6da70e9e8f92506",
-      "bytes": 82611
+      "sha256": "302f3b82911698d1219b98e692be30ae79222f63c2a8569e4c7c40e6f0e548d6",
+      "bytes": 82775
+    },
+    {
+      "path": "src/geocraft/web/fhnw-logo.svg",
+      "sha256": "868b3e999c967514c1e7e416cca30686f62a213c95245f55798b7da3cf393620",
+      "bytes": 6295
     },
     {
       "path": "src/geocraft/web/index.html",
-      "sha256": "a6bd14d973d324a70c9c42dedacf1bef168b54f3e5b06d3ca5e18db19f15522a",
-      "bytes": 41719
+      "sha256": "4019b8895629fb13d34a91d6f08a1db07744fc9636d34b1c0ff482b8d6e973ac",
+      "bytes": 42815
     },
     {
       "path": "src/geocraft/web/styles.css",
-      "sha256": "4ae8970551fa3a64741d6c3384fec2cfacb3aefe6831487c81545a91800bc92c",
-      "bytes": 54377
+      "sha256": "df998f5c5c29edfeea56ee737ccf35858c2310c26a064ec55172e45a07d5c9ea",
+      "bytes": 54482
     },
     {
       "path": "src/geocraft/workflow.py",
@@ -342,6 +512,21 @@
       "path": "src/geocraft/worldgen.py",
       "sha256": "543597288637bf5332abafec4801b10136b5dda36d76032cb2e9892481e43eca",
       "bytes": 19322
+    },
+    {
+      "path": "tests/browser_e2e.py",
+      "sha256": "cca6d5c247f330dea8e23303d69eded96759ede78c98b5f0b981791c85a39da2",
+      "bytes": 10663
+    },
+    {
+      "path": "tests/browser_runtime.cjs",
+      "sha256": "799a82b44ce2634687322b0877b973701e3d0765f06001d4e23ad68ee917d9ca",
+      "bytes": 14875
+    },
+    {
+      "path": "tests/fixtures/bedrock_1_20_50_creatures.json",
+      "sha256": "d74e2aaca5e1778660531e58ab21d965b8f24e778a3388eec5fdf3e897684e91",
+      "bytes": 5687
     },
     {
       "path": "tests/fixtures/bedrock_1_20_50_schema.json",
@@ -364,6 +549,26 @@
       "bytes": 9452
     },
     {
+      "path": "tests/test_browser_download_budgets.py",
+      "sha256": "0492be7fbded45e8eeb9f31f450481b3c4843c1fa30c8c83e27f610e11df702a",
+      "bytes": 7206
+    },
+    {
+      "path": "tests/test_browser_gis.py",
+      "sha256": "8588e89076812592b092e4486efa32baa0a7cc390e6ff955e46b6c3e480c4c0a",
+      "bytes": 8764
+    },
+    {
+      "path": "tests/test_browser_pipeline.py",
+      "sha256": "de4356198a621ae71aacf21212252fa37d08b1a655521947598140decbf9c15f",
+      "bytes": 11507
+    },
+    {
+      "path": "tests/test_browser_raster.py",
+      "sha256": "da91b2cd59551644215825c6bb34d8e67ef1bdda7991db5da22be1ff54e475c5",
+      "bytes": 12335
+    },
+    {
       "path": "tests/test_catalog.py",
       "sha256": "71cdf2c5c119c83aaf0d2fbf462df8a728db24a40b669c8078703c6845d2173d",
       "bytes": 9421
@@ -372,6 +577,11 @@
       "path": "tests/test_classroom_processing.py",
       "sha256": "cb140a4778f12f4d8ef9a5b96d8505b4326eebd19428c0d36c46eafecb66cec9",
       "bytes": 5660
+    },
+    {
+      "path": "tests/test_creatures.py",
+      "sha256": "fbda92263dca00d20362376c0cad11ebeac586abbcc65db81e3082005b04c248",
+      "bytes": 12163
     },
     {
       "path": "tests/test_domain_controls.py",
@@ -419,6 +629,11 @@
       "bytes": 4786
     },
     {
+      "path": "tests/test_preview_font.py",
+      "sha256": "0df3a7abb540c844b5a45eaadb7dc067884be82d99fbfdee1f16577e3147b553",
+      "bytes": 506
+    },
+    {
       "path": "tests/test_processing.py",
       "sha256": "7673503a9b9416ebba6944f73ae4dfa6748af258a3f00179f03df2d4c386c963",
       "bytes": 7826
@@ -463,5 +678,6 @@
       "sha256": "24635c74e328cc9f4e303e14ec65471d7e835aee7dbb8cded60f677d52126233",
       "bytes": 2886
     }
-  ]
+  ],
+  "updated_date": "2026-11-23"
 }

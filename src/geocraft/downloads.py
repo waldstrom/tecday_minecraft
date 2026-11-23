@@ -68,19 +68,28 @@ def _get_int(value) -> int | None:
         return None
 
 
-def _download_one(asset: dict, directory: Path, progress, cancelled) -> tuple[Path, dict]:
+def _budget_error(kind):
+    return CatalogError(f"Browser-Speicherlimit für {kind} überschritten. Bitte einen kleineren Ausschnitt "
+                        "wählen oder lokale Geodateien beziehungsweise einen bereits entpackten FileGDB-Ordner zuweisen.")
+
+
+def _download_one(asset: dict, directory: Path, progress, cancelled, *, max_bytes=None) -> tuple[Path, dict]:
+    expected = _get_int(asset.get("size_bytes"))
+    if max_bytes is not None and expected is not None and expected > max_bytes:
+        raise _budget_error("Downloads")
     directory.mkdir(parents=True, exist_ok=True)
     url = validate_official_url(str(asset["url"]))
     target = directory / _safe_filename(asset)
     partial = target.with_name(target.name + ".part")
     state_path = target.with_name(target.name + ".part.json")
     receipt_path = target.with_name(target.name + ".asset.json")
-    expected = _get_int(asset.get("size_bytes"))
     expected_hash = asset.get("checksum_sha256")
     if expected_hash and not re.fullmatch(r"[0-9a-fA-F]{64}", str(expected_hash)):
         raise CatalogError("Ungültige SHA256-Prüfsumme im Downloadplan.")
     expected_hash = str(expected_hash).lower() if expected_hash else None
     if target.exists():
+        if max_bytes is not None and target.stat().st_size > max_bytes:
+            raise _budget_error("Downloads")
         previous = {}
         if receipt_path.exists():
             try:
@@ -114,6 +123,8 @@ def _download_one(asset: dict, directory: Path, progress, cancelled) -> tuple[Pa
     for attempt in range(4):
         _check_cancel(cancelled)
         offset = partial.stat().st_size if partial.exists() else 0
+        if max_bytes is not None and offset > max_bytes:
+            raise _budget_error("Downloads")
         if expected is not None and offset > expected:
             partial.unlink()
             offset = 0
@@ -166,6 +177,8 @@ def _download_one(asset: dict, directory: Path, progress, cancelled) -> tuple[Pa
                     if expected is not None and length not in (None, expected):
                         raise CatalogError("Die Dateigröße hat sich seit der Planung geändert. Bitte neu planen.")
                     total = total if total is not None else length
+                if max_bytes is not None and total is not None and total > max_bytes:
+                    raise _budget_error("Downloads")
                 current = offset
                 last_report = 0.0
                 with partial.open(mode) as f:
@@ -173,6 +186,10 @@ def _download_one(asset: dict, directory: Path, progress, cancelled) -> tuple[Pa
                         _check_cancel(cancelled)
                         if not chunk:
                             continue
+                        # Check before retaining this chunk in the filesystem.
+                        # HTTP transports may separately buffer response data.
+                        if max_bytes is not None and current + len(chunk) > max_bytes:
+                            raise _budget_error("Downloads")
                         f.write(chunk)
                         sha.update(chunk)
                         current += len(chunk)
@@ -354,17 +371,28 @@ def classify_paths(paths: list[Path], dataset: str | None = None) -> dict[str, l
 
 
 def download_assets(assets: list[dict], destination: Path, progress=lambda p, m: None,
-                    cancelled=lambda: False) -> dict:
+                    cancelled=lambda: False, *, max_download_bytes=None,
+                    max_unpacked_bytes=None, max_archive_files=None) -> dict:
     """Download only assets explicitly selected by the caller.
 
     National TLM assets are never implicitly added here. The UI must display
     their scope and size and ask for an explicit selection before calling.
     Progress uses a 0..100 scale, with per-file byte details in messages.
+    Optional budgets apply cumulatively to this call. Native callers keep their
+    existing limits; the browser passes bounded download and ZIP allowances.
     """
     if not assets:
         raise CatalogError("Es wurden keine Dateien zum Download ausgewählt.")
     if len(assets) > 256:
         raise CatalogError("Höchstens 256 Dateien pro Downloadauftrag sind erlaubt.")
+    for budget in (max_download_bytes, max_unpacked_bytes, max_archive_files):
+        if budget is not None and (not isinstance(budget, int) or isinstance(budget, bool) or budget < 0):
+            raise ValueError("Download-Budgets müssen nichtnegative ganze Zahlen sein.")
+    if max_download_bytes is not None:
+        known_bytes = sum(_get_int(asset.get("size_bytes")) or 0 for asset in assets
+                          if asset.get("download_mode") not in ("cog_window", "feature_window"))
+        if known_bytes > max_download_bytes:
+            raise _budget_error("Downloads")
     destination = Path(destination).resolve()
     destination.mkdir(parents=True, exist_ok=True)
     paths: dict[str, list[str]] = {key: [] for key in PATH_KEYS}
@@ -384,6 +412,7 @@ def download_assets(assets: list[dict], destination: Path, progress=lambda p, m:
     files = [f for f in previous_files if isinstance(f, dict) and f.get("url")]
     warnings = []
     count = len(assets)
+    downloaded_bytes = unpacked_bytes = archive_files = 0
     for index, asset in enumerate(assets):
         _check_cancel(cancelled)
         dataset = asset.get("dataset")
@@ -422,13 +451,36 @@ def download_assets(assets: list[dict], destination: Path, progress=lambda p, m:
             archive, receipt = Path(window_result["path"]), window_result["receipt"]
             warnings.extend(receipt.get("warnings", []))
         else:
-            archive, receipt = _download_one(asset, directory, file_progress, cancelled)
+            options = {} if max_download_bytes is None else {"max_bytes": max_download_bytes - downloaded_bytes}
+            archive, receipt = _download_one(asset, directory, file_progress, cancelled, **options)
+        if max_download_bytes is not None:
+            downloaded_bytes += archive.stat().st_size
+            if downloaded_bytes > max_download_bytes:
+                raise _budget_error("Downloads")
         if archive.suffix.lower() == ".zip":
             progress(100 * (index + 0.92) / count, f"Entpacke {asset.get('filename', archive.name)} …")
             # Keep the extraction root short for ordinary Windows installations.
             # The provider's nested FileGDB name is preserved inside this folder.
             extraction_key = hashlib.sha256(str(asset["url"]).encode()).hexdigest()[:16]
-            members = safe_extract_zip(archive, directory / ("extracted-" + extraction_key), cancelled=cancelled)
+            extraction_options = {}
+            if max_unpacked_bytes is not None or max_archive_files is not None:
+                with zipfile.ZipFile(archive) as package:
+                    infos = package.infolist()
+                    size, entries = sum(info.file_size for info in infos), len(infos)
+                if max_unpacked_bytes is not None:
+                    remaining = max_unpacked_bytes - unpacked_bytes
+                    if size > remaining:
+                        raise _budget_error("entpackte ZIP-Dateien")
+                    extraction_options["max_unpacked_bytes"] = remaining
+                if max_archive_files is not None:
+                    remaining_files = max_archive_files - archive_files
+                    if entries > remaining_files:
+                        raise _budget_error("ZIP-Einträge")
+                    extraction_options["max_files"] = remaining_files
+                unpacked_bytes += size
+                archive_files += entries
+            members = safe_extract_zip(archive, directory / ("extracted-" + extraction_key),
+                                       cancelled=cancelled, **extraction_options)
         else:
             members = [archive]
         classified = classify_paths(members, dataset)

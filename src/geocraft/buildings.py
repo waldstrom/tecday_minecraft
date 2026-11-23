@@ -1,11 +1,13 @@
 """Rasterize independent buildings concurrently and composite them in source order."""
 from collections import Counter, deque
-from concurrent.futures import ProcessPoolExecutor, wait
-from concurrent.futures.process import BrokenProcessPool
+import sys
+if sys.platform != "emscripten":
+    from concurrent.futures import ProcessPoolExecutor, wait
+    from concurrent.futures.process import BrokenProcessPool
+    import multiprocessing
 from contextlib import ExitStack
 from dataclasses import dataclass, field
 from itertools import chain, islice
-import multiprocessing
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -43,6 +45,8 @@ class BuildingGrids(NamedTuple):
 
 
 def _worker_limit():
+    if sys.platform == "emscripten":
+        return 1
     try:
         available = len(os.sched_getaffinity(0))
     except (AttributeError, OSError):

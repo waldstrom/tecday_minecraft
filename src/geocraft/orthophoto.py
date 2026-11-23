@@ -11,6 +11,7 @@ import re
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
+import sys
 
 from .minecraft import PALETTE, PHOTO_PALETTES
 
@@ -142,7 +143,12 @@ def read_orthophoto(paths, bounds, resolution, shape, warnings, cancelled=None,
         path = Path(source["local_path"])
         if not path.is_file():
             raise ValueError(f"Orthofoto fehlt: {path}")
-        with rasterio.open(path) as src:
+        if sys.platform == "emscripten":
+            from .browser_raster import open_raster
+            source_context = open_raster(path, bounds)
+        else:
+            source_context = rasterio.open(path)
+        with source_context as src:
             if not src.crs:
                 raise ValueError(f"Orthofoto hat kein Koordinatensystem: {path.name}")
             if src.count < 3:

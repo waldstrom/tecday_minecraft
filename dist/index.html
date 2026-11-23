@@ -1,55 +1,75 @@
 <!doctype html>
-<html lang="de">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#182533">
-<title>GeoCraft Browser Studio | Minecraft-Welten direkt im Browser</title>
-<link rel="stylesheet" href="./style.css">
-</head>
-<body>
-<div class="shell">
- <header class="masthead"><div class="brandmark" aria-hidden="true">▦</div><div><strong>GeoCraft Browser Studio</strong><span>Prozedurale Minecraft-Welten auf deinem Gerät</span></div><span class="version">Browser Edition · Beta</span></header>
- <main>
- <section class="intro"><div><p class="kicker">MINECRAFT · PROCEDURAL WORLD BUILDING</p><h1>Eine Welt voller Möglichkeiten</h1><p>Forme ganze Landschaften mit Wäldern, Schluchten, lebendigen Gewässern, Höhlen, Siedlungen und Brücken. Java und Bedrock werden ohne Serverberechnung direkt im Browser erstellt.</p></div><div class="intro-meta"><span>Bis 1024 × 1024 Blöcke</span><span>5 unabhängige Domänen</span><span>Keine Anmeldung nötig</span></div></section>
- <div class="layout"><form id="settings" class="panel">
-  <div class="group-title"><span>01</span><h2>Grundriss und Landschaft</h2></div>
-  <div class="fields">
-   <label>Weltname<input name="name" maxlength="60" value="Swiss Adventure" autocomplete="off" required></label>
-   <label>Weltcharakter<select name="landscape"><option value="mountains">Alpen und Täler</option><option value="islands">Inselwelten und Küsten</option><option value="mixed" selected>Hügel, Täler und Flüsse</option><option value="plains">Weite Ebenen</option></select></label>
-   <label>Breite in Blöcken<input name="width" type="number" min="16" max="1024" step="16" value="256" required></label>
-   <label>Länge in Blöcken<input name="depth" type="number" min="16" max="1024" step="16" value="256" required></label>
-   <label>Welt-Seed<input name="seed" type="number" min="0" max="2147483647" step="1" value="7139" required></label>
-   <label>Minecraft-Edition<select name="edition"><option value="both">Bedrock (.mcworld) und Java (.zip)</option><option value="bedrock">Nur Bedrock / Education</option><option value="java">Nur Java</option></select></label>
-   <label>Spielmodus<select name="gameMode"><option value="creative">Kreativ</option><option value="survival">Survival</option></select></label>
-   <label class="checkbox-line"><input name="fullDepth" type="checkbox"><span>Untergrund bis Y = −64 ausfüllen</span></label>
-  </div>
-  <div class="group-title"><span>02</span><h2>Fünf lebendige Domänen</h2></div>
-  <p class="explain">Jede Domäne lässt sich unabhängig von ganz reduziert bis extrem üppig einstellen. Hohe Einstellungen benötigen deutlich mehr Arbeitsspeicher.</p>
-  <div class="sliders">
-   <label><span><strong>Wildnis und Vegetation</strong><output id="wildlife-out">3</output></span><small>Walddichte, Kronenvielfalt, Farne, Pilze und Blütenteppiche</small><input name="wildlife" type="range" min="0" max="6" value="3" step="1"></label>
-   <label><span><strong>Unterwasserwelt</strong><output id="underwater-out">3</output></span><small>Kelp, Pflanzen, Lichtpunkte, mineralische Seeböden</small><input name="underwater" type="range" min="0" max="6" value="3" step="1"></label>
-   <label><span><strong>Höhlen und Untergrund</strong><output id="underground-out">3</output></span><small>Kavernen, Höhlenkorridore und Erzvorkommen</small><input name="underground" type="range" min="0" max="6" value="3" step="1"></label>
-   <label><span><strong>Gebäude und Innenräume</strong><output id="buildings-out">3</output></span><small>Orte, Fenster, Etagen, Dachformen, beleuchtete Innenräume</small><input name="buildings" type="range" min="0" max="6" value="3" step="1"></label>
-   <label><span><strong>Brücken und Bauwerke</strong><output id="bridges-out">3</output></span><small>Passierbare Brücken, Stützen, Geländer und Beleuchtung</small><input name="bridges" type="range" min="0" max="6" value="3" step="1"></label>
-  </div>
-  <div class="group-title"><span>03</span><h2>Tiere und gefährliche Kreaturen</h2></div>
-  <div class="fields">
-   <label>Kreaturenverhalten<select name="creatureMode"><option value="peaceful">Friedliche Tiere</option><option value="mixed" selected>Gemischt, überwiegend friedlich</option><option value="hostile">Gefährliche Gegner</option></select></label>
-   <label>Kreaturen pro Chunk <small>16 × 16 Blöcke</small><input name="mobs" type="number" min="0" max="64" step="1" value="8"></label>
-   <label>Maximal vorplatzierte Kreaturen<input name="mobCap" type="number" min="0" max="262144" value="4096" step="256"></label>
-  </div>
-  <p class="note">Java-Welten enthalten vorplatzierte Kreaturen. Bedrock unterstützt derzeit natürliche Mob-Spawns im Survival-Modus, aber noch keine vorplatzierten Tier-Entities. Sehr große Besatzdichten können Minecraft erheblich verlangsamen.</p>
-  <div class="actions"><button id="start" type="submit">Welt erstellen</button><button type="button" id="cancel" disabled>Abbrechen</button></div>
- </form>
- <aside class="right-panel">
-  <section class="panel preview-panel"><div class="group-title"><span>◈</span><h2>Geländevorschau</h2></div><canvas id="preview" width="512" height="512" aria-label="Vorschau des gewählten Geländes"></canvas><div class="preview-info" id="preview-info">Synthetische Landschaft · keine echten Schweizer Geodaten</div></section>
-  <section class="panel progress-panel"><div class="group-title"><span>◷</span><h2>Erstellung</h2></div><div class="progressbar" role="progressbar" aria-label="Weltgenerierung" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="bar"></span></div><div id="status" role="status">Bereit für deine Welt.</div><pre id="terminal" aria-label="Terminalausgabe"></pre><div id="downloads"></div><p class="note">Die Anwendung wird vollständig lokal im Browser ausgeführt. Auf Shared Hosting genügt es, den Inhalt dieses <code>dist</code>-Ordners per FTP zu veröffentlichen.</p></section>
-  <section class="panel disclosure"><h2>Technischer Hinweis</h2><p>Die Browser Edition ist ein eigenständiger, prozeduraler Generator. Sie ersetzt nicht den Python-Workflow für swissALTI3D, swissBUILDINGS3D, SWISSIMAGE oder die übrigen GIS-Datenquellen. Bedrock basiert auf LevelDB, Java auf Anvil. Ein tatsächlicher Importtest mit deiner Minecraft-Version ist weiterhin erforderlich.</p><p>Bei maximaler Fläche (4096 Chunks) wachsen Verarbeitungszeit, Speicher und Archivgröße stark. Das Gerät benötigt ausreichend freien Arbeitsspeicher.</p></section>
- </aside></div>
- </main>
- <footer>GeoCraft Studio · Für den Unterricht und die Freude an Landschaften gebaut · <a href="https://github.com/waldstrom/tecday_minecraft" target="_blank" rel="noopener noreferrer">Quellcode auf GitHub</a></footer>
-</div>
-<aside class="fhnw-tab" aria-label="FHNW-Zugehörigkeit"><a href="https://www.fhnw.ch" target="_blank" rel="noopener noreferrer" class="fhnw-official" aria-label="FHNW Homepage"><img src="https://www.fhnw.ch/de/++theme++web16theme/assets/media/img/fachhochschule-nordwestschweiz-fhnw-logo.svg" alt="FHNW" /></a><span class="curly" aria-hidden="true">{ }</span><a href="https://www.fhnw.ch/de/die-fhnw/hochschulen/architektur-bau-geomatik/institute/institut-geomatik" target="_blank" rel="noopener noreferrer">Institut<br>Geomatik</a><span class="curly" aria-hidden="true">{ }</span><span>Gruppe<br>Jordan</span><span class="curly" aria-hidden="true">{ }</span><span>Adrian<br>Meyer</span></aside>
-<script type="module" src="./app.js"></script>
-</body></html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GeoCraft Studio · Schweizer Minecraft-Welten</title><link rel="stylesheet" href="./style.css"><script defer src="./app.js"></script></head>
+<body><header><div class="wrap"><span>GeoCraft Studio</span><a href="#ausgabe">Zum Terminal ↓</a></div></header>
+<main class="wrap"><h1>Schweizer Minecraft-Welten</h1><p class="intro">Wähle einen Kartenausschnitt und forme daraus eine spielbare Welt. Dein Browser verarbeitet die Geodaten und erstellt die Downloads auf diesem Gerät.</p>
+<form id="project"><fieldset id="configuration"><legend class="sr-only">Geodaten und Welteinstellungen</legend><section class="map-card"><div class="map-head"><div><h2>Kartenausschnitt</h2><p>Klicke ins Luftbild, um den Mittelpunkt zu setzen.</p></div><div><button id="out" type="button" aria-label="Karte verkleinern">−</button><button id="in" type="button" aria-label="Karte vergrößern">+</button></div></div>
+<div id="map"><img id="photo" alt="SWISSIMAGE-Luftbild"><div id="bounds"></div><small>© swisstopo</small></div><span id="map-note" role="status"></span>
+<div class="field-grid two"><label>Mitte Ost · LV95<input id="east" type="number" value="2611500" step="0.5" required></label><label>Mitte Nord · LV95<input id="north" type="number" value="1267500" step="0.5" required></label>
+<label>Breite in Blöcken<input id="width" type="number" min="2" max="1024" value="256" required></label><label>Länge in Blöcken<input id="height" type="number" min="2" max="1024" value="256" required></label></div><output id="extent"></output></section>
+<section><h2>Weltdaten</h2><label>Weltname<input id="name" maxlength="80" value="Meine Schweizer Welt" required></label><label>Datenbezug<select id="source"><option value="online">Schweizer Geodaten laden</option><option value="local">Eigene Geodateien verwenden</option><option value="demo">Synthetische Demolandschaft</option></select></label>
+<div id="online"><p>Wähle die Daten für den Ausschnitt. Ein lokales Raster oder Vektormodell hat für seine Kategorie Vorrang.</p><div id="datasets" class="checks"></div><details><summary>Zusätzliche Landschaftsdaten</summary><div id="semantics" class="checks"></div></details></div>
+<details id="local"><summary>Geodateien auf diesem Gerät</summary><p>Weise mindestens ein abdeckendes Höhenmodell zu, wenn du ausschließlich mit eigenen Daten arbeitest. Raster als GeoTIFF; Vektoren als GeoPackage, GeoJSON, Shapefile oder CityGML. FileGDB als Ordner oder ZIP wählen. Relevante Begleitdateien gemeinsam markieren. DXF/DWG im Desktop verarbeiten oder vorab in GeoPackage / CityGML umwandeln.</p><div id="inputs"></div></details></section>
+<section><h2>Maßstab und Spielwelt</h2><div class="field-grid two"><div><label for="color-mode">Oberflächenfarben</label><select id="color-mode"><option value="orthophoto" selected>Aus dem Luftbild</option><option value="semantic">Nach Landschaftstyp</option></select></div><div><label for="material-palette">Materialpalette</label><select id="material-palette"><option value="balanced" selected>Ausgewogen · mehr Farbtöne</option><option value="natural">Natürlich · erdige Materialien</option></select></div></div>
+            <div class="imagery-options" id="imagery-options"><div class="field-grid two"><div><label for="orthophoto-year">Bildjahr bis <span>optional</span></label><input id="orthophoto-year" type="number" min="1990" max="2100" step="1" placeholder="Neueste verfügbare Aufnahme"></div><label class="inline-check"><input type="checkbox" id="color-roofs" checked><span>Auch Dächer aus dem Luftbild färben</span></label></div>
+              <label class="inline-check"><input type="checkbox" id="photo-sports" checked><span>Sportplätze mit Luftbildfarben belegen</span></label>
+              <label class="inline-check"><input type="checkbox" id="photo-large-areas"><span>Große einfarbige Flächen mit Luftbildfarben auflösen</span></label>
+              <div id="photo-area-field" hidden><label for="photo-area-m2">Zusammenhängende Mindestfläche <span>m²</span></label><input id="photo-area-m2" type="number" min="100" max="1000000" value="2500"></div>
+              <p class="field-hint" id="imagery-note">Je Kachel wird die neueste verfügbare Aufnahme verwendet. Die Schweiz wird über mehrere Jahre und Jahreszeiten beflogen; ein durchgehend aktuelles Sommerbild ist nicht garantiert.</p><p class="field-hint" id="imagery-selection-hint" hidden>Für Luftbildfarben bitte swissIMAGE auswählen und herunterladen oder einen lokalen RGB-GeoTIFF zuordnen.</p></div>
+            <div class="field-grid two"><div><label for="resolution">Blockgröße <span>Meter pro Block</span></label><select id="resolution"><option value="0.5">0,5 m · sehr fein</option><option value="1" selected>1 m · detailreich</option><option value="2">2 m · ausgewogen</option><option value="4">4 m · schneller</option><option value="8">8 m · Überblick</option></select></div><div><label for="vertical-scale">Höhenüberhöhung <span>Faktor</span></label><input id="vertical-scale" type="number" value="1" min="0.1" max="10" step="0.1"></div></div>
+            <div class="relief-panel">
+              <label for="relief-mode">Höhenbereich</label>
+              <select id="relief-mode"><option value="auto">Automatisch ans Relief anpassen</option><option value="fixed">Basis und Höhenfaktor exakt einhalten</option></select>
+              <p class="field-hint">Die Automatik verschiebt zuerst die Geländebasis. Bei größeren Höhenunterschieden passt sie den vertikalen Maßstab für Gelände, Gebäude und Vegetation gemeinsam an.</p>
+
+
+            </div>
+            <details class="advanced-options"><summary>Weitere Einstellungen <span aria-hidden="true">＋</span></summary><div class="field-grid two details-body"><div><label for="base-y">Geländebasis <span>Minecraft Y</span></label><input id="base-y" type="number" value="48" min="-48" max="200" step="1"></div><div><label for="terrain-depth">Untergrundtiefe am Hang <span>Blöcke</span></label><input id="terrain-depth" type="number" value="40" min="1" max="64" step="1"></div></div></details>
+            <section class="generator-studio" aria-labelledby="generator-title">
+              <div class="generator-heading"><span class="generator-eyebrow">PROZEDURALE GENERIERUNG</span><h3 id="generator-title">Spielwelt gestalten</h3><p>Geomatik liefert die Landschaft. Du bestimmst, wie lebendig die Spielwelt wird. Alle Ergänzungen bleiben reproduzierbar und in den Metadaten als prozedural markiert.</p></div>
+              <div class="field-grid two">
+                <div><label for="detail-mode">Welt-Charakter</label><select id="detail-mode"><option value="classic">Klassisch · Geodaten</option><option value="lush">Lebendig · Wald &amp; Wasser</option><option value="adventure" selected>Abenteuer · alle fünf Domänen</option></select></div>
+                <div><label for="world-seed">Welt-Seed</label><input id="world-seed" type="number" min="0" max="2147483647" step="1" value="7139"></div>
+              </div>
+              <details class="domain-options" open><summary>Wildnis</summary><div class="field-grid two">
+                <div><label for="forest-density">Baumdichte <span>Faktor</span></label><input id="forest-density" type="number" min="0.25" max="6" step="any" value="1"></div>
+                <div><label for="understory-density">Unterwuchs <span>Faktor 0–6</span></label><input id="understory-density" type="number" min="0" max="6" step="any" value="1"></div>
+              </div><p class="field-hint">Ab „Lebendig“. Hohe Werte verdichten Kronen und erzeugen Farnlichtungen, Pilzringe und blühende Azaleen.</p></details>
+              <details class="domain-options"><summary>Unterwasserwelt</summary>
+                <label for="water-density">Bewuchs und Unterwasserruinen <span>Faktor 0–6</span></label><input id="water-density" type="number" min="0" max="6" step="any" value="1">
+                <p class="field-hint">Ab „Lebendig“. Über 1 entstehen in tiefem Wasser durchschwimmbare, beleuchtete Kolonnaden.</p>
+              </details>
+              <details class="domain-options"><summary>Unterwelt</summary>
+                <label for="cave-density">Höhlendichte <span>Faktor 0–6</span></label><input id="cave-density" type="number" min="0" max="6" step="any" value="1">
+                <label class="inline-check"><input type="checkbox" id="full-depth"><span>Untergrund bis zur Weltgrenze Y=−64 füllen</span></label>
+                <p class="field-hint">Im Abenteuer-Modus erzeugt die Tiefenfüllung bei Höhlendichte über 0 ein Netz aus Minengalerien mit Wendeltreppen. Dichte und Tiefe erhöhen Exportzeit und Dateigröße.</p>
+              </details>
+              <details class="domain-options"><summary>Gebäude</summary>
+                <label class="inline-check"><input type="checkbox" id="facade-details" checked><span>Fassaden und Innenausbau erzeugen</span></label>
+                <label for="building-detail">Inneneinrichtung</label><select id="building-detail"><option value="0">Nur Gebäudehülle</option><option value="1" selected>Einfach möbliert</option><option value="2">Themenräume</option><option value="3">Dichte Einrichtung</option><option value="4">Voller Ausbau mit Licht und Mineralien</option></select>
+                <div class="field-grid two">
+                  <div><label for="floor-height">Geschosshöhe</label><select id="floor-height"><option value="0">Nach Gebäudetyp</option><option value="3">3 Blöcke</option><option value="4">4 Blöcke</option><option value="5">5 Blöcke</option><option value="6">6 Blöcke</option><option value="7">7 Blöcke</option><option value="8">8 Blöcke</option></select></div>
+                  <div><label for="max-storeys">Geschosslimit <span>0 = bis zum Dach</span></label><input id="max-storeys" type="number" min="0" max="96" step="1" value="0"></div>
+                </div>
+                <label class="inline-check"><input type="checkbox" id="building-cave-links"><span>Häuser mit den Minengalerien verbinden</span></label>
+                <p class="field-hint">Innenräume benötigen „Abenteuer“. Die gemessene Gebäudehöhe begrenzt die Geschosse. Hauszugänge benötigen Tiefenfüllung, Höhlen und einen ausreichend breiten, trockenen Grundriss.</p>
+              </details>
+              <details class="domain-options"><summary>Brücken</summary>
+                <label for="bridge-detail">Ausstattung am Fahrbahnrand</label><select id="bridge-detail"><option value="0">Deck und Pfeiler</option><option value="1" selected>Standardbrüstung</option><option value="2">Brüstung mit Leuchten</option><option value="3">Leuchtsteine und Ziegelbänder</option><option value="4">Dicht beleuchtete Galerie</option></select>
+              </details>
+              <div class="field-grid two">
+                <div><label for="game-mode">Spielmodus</label><select id="game-mode"><option value="creative" selected>Kreativ · sicher für den Unterricht</option><option value="survival">Survival · Monster, Tag & Nacht, Rohstoffe</option></select></div>
+                <p class="field-hint generator-game-hint">Survival ist spielbar im generierten Gebiet. Jenseits des Ausschnitts liegt eine leere Welt – für längere Abenteuer ein grosses Gebiet wählen.</p>
+              </div>
+              <div class="field-grid two">
+                <div><label for="creature-mode">Geschöpfe</label><select id="creature-mode"><option value="default">Spielstandard</option><option value="peaceful">Friedliche Tiere</option><option value="mixed">Tiere und Gegner</option><option value="hostile">Gefährliche Geschöpfe</option></select></div>
+                <div><label for="creature-density">Besatz je 16 × 16 Blöcke</label><input id="creature-density" type="number" min="0" max="64" step="0.25" value="2"></div>
+              </div><p class="field-hint">Bis zu 64 Geschöpfe pro Chunk. Eine volle 1024er-Welt kann so bis zu 262.144 Tiere oder Gegner enthalten. Hoher Besatz beansprucht vor allem das Spielgerät.</p>
+              <label for="edition">Exportformat</label>
+              <select id="edition"><option value="both">Bedrock / Education und Java</option><option value="bedrock">Nur Bedrock / Education (.mcworld)</option><option value="java">Nur Java (.zip)</option></select>
+              <label class="rtx-experiment"><input type="checkbox" id="rtx-export"><span><strong>✧ RTX-Welt zusätzlich exportieren <em>EXPERIMENTELL</em></strong><small>Eigene .mcworld mit PBR-Resource-Pack und separate .mcpack. Nur Bedrock für Windows mit RTX-fähiger Grafikkarte. Education/Java bleiben unverändert.</small></span></label>
+
+            </section>
+            </section>
+</fieldset><div class="actions"><button id="generate" type="submit">Welt erzeugen</button><button id="stop" type="button" disabled>Abbrechen</button></div></form>
+<section id="ausgabe"><h2>Verarbeitung auf diesem Gerät</h2><div class="status"><strong id="status" role="status">Bereit</strong><output id="percent"></output></div><progress id="progress" max="100" value="0"></progress><pre id="terminal" tabindex="0" aria-label="Terminalausgabe"></pre><div id="results"></div></section></main>
+<aside aria-label="Projekt und Hochschule"><a href="https://www.fhnw.ch/" aria-label="FHNW"><img src="./fhnw-logo.svg" alt="FHNW"></a><a href="https://www.fhnw.ch/de/architektur-bau-geomatik/ueber-uns/institute/geomatik">Institut<br>Geomatik</a><a href="https://www.fhnw.ch/de/architektur-bau-geomatik/ueber-uns/portrait-organisation/personen/denis-jordan">Gruppe<br>Jordan</a><a href="https://www.fhnw.ch/de/architektur-bau-geomatik/ueber-uns/portrait-organisation/personen/adrian-meyer">Adrian<br>Meyer</a></aside></body></html>

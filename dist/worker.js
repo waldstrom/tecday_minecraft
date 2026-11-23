@@ -1,102 +1,92 @@
-import {buildChunk,creaturesForChunk,dimensions,mobBudget,heightAt,SEA} from "./core.js";
-import {AnvilRegion,BedrockDB,ZipBuilder,javaChunk,javaEntities,bedrockChunkRecords,levelJava,bedrockLevel} from "./formats.js";
-const encoder=new TextEncoder();
-let cancelled=false;
-const notify=(message,pct,level="info")=>postMessage({type:"progress",message,pct,level});
-const yieldFrame=()=>new Promise(resolve=>setTimeout(resolve,0));
-function safeName(name){return String(name||"GeoCraft-Welt").replace(/[^\p{L}\p{N} _-]/gu,"").trim().slice(0,60)||"GeoCraft-Welt";}
-async function gzip(data){
-  if(!self.CompressionStream)throw Error("Browser supports neither gzip nor zlib streaming.");
-  return new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
+/* A classic worker can use both Pyodide and synchronous GDAL read callbacks. */
+importScripts("./runtime-config.js");
+const inputKinds = new Set("dem orthophoto surface bathymetry vegetation forest_mix habitat buildings tlm landcover roads railways water trees structures".split(" "));
+
+// Validate names before loading WebAssembly. WORKERFS preserves these paths.
+function prepareInputs(files) {
+  if (!files || typeof files !== "object" || Array.isArray(files)) throw Error("Ungültige Geodateien");
+  return Object.entries(files).map(([kind, items]) => {
+    if (!inputKinds.has(kind) || !Array.isArray(items)) throw Error("Ungültige Datenkategorie");
+    const unique = new Set();
+    const blobs = items.map(file => {
+      if (!(file instanceof Blob)) throw Error("Ungültige Geodatei");
+      const name = file.webkitRelativePath || file.name;
+      if (typeof name !== "string" || /[\\\u0000]/.test(name) ||
+          name.split("/").some(part => !part || part === "." || part === "..") || unique.has(name)) {
+        throw Error("Doppelter oder ungültiger Dateiname: " + name);
+      }
+      if (/\.(dxf|dwg)$/i.test(name)) throw Error("DXF/DWG bitte im Desktop verarbeiten oder als GeoPackage / CityGML bereitstellen.");
+      unique.add(name);
+      return {name, data: file};
+    });
+    for (const name of unique) {
+      const parts = name.split("/");
+      while (parts.length > 1) {
+        parts.pop();
+        if (unique.has(parts.join("/"))) throw Error("Datei und Ordner haben denselben Namen: " + name);
+      }
+    }
+    return {kind, blobs};
+  });
 }
-function spawnPoint(s){
-  let x=0,z=0,y=heightAt(x,z,s);
-  for(let k=0;k<40&&y<=SEA;k++){
-    x=(k%8)*5-20;z=Math.floor(k/8)*5-10;y=heightAt(x,z,s);
+
+let started = false;
+self.onmessage = async ({data}) => {
+  if (started) return;
+  started = true;
+  const log = message => postMessage({type: "log", message: String(message)});
+  try {
+    const inputs = prepareInputs(data.files);
+    const indexURL = new URL(GEOCRAFT_RUNTIME.cdn, self.location.href).href;
+    log("Lade GIS-Laufzeit und Minecraft-Exporter auf dieses Gerät …");
+    importScripts(indexURL + "pyodide.js");
+    const py = await loadPyodide({indexURL, stdout: log, stderr: log});
+    // Rasterio and Fiona bundle the same GDAL dependencies. Initializing Fiona
+    // first corrupts GDAL's WASM function pointers in Pyodide 0.29.3. Load and
+    // import Rasterio before the remaining packages; the real browser CI export
+    // exercises both raster reads and FileGDB geometry in this order.
+    await py.loadPackage("rasterio", {messageCallback: log, errorCallback: log});
+    py.runPython("import rasterio");
+    await py.loadPackage(GEOCRAFT_RUNTIME.packages, {messageCallback: log, errorCallback: log});
+    for (const wheel of GEOCRAFT_RUNTIME.wheels || []) {
+      if (!self.crypto?.subtle) throw Error("HTTPS ist für die Prüfung der GIS-Zusatzpakete erforderlich.");
+      const response = await fetch(new URL(wheel.file, location.href));
+      if (!response.ok) throw Error("GIS-Zusatzpaket konnte nicht geladen werden: " + wheel.file + " (HTTP " + response.status + ")");
+      const bytes = await response.arrayBuffer();
+      const digest = await self.crypto.subtle.digest("SHA-256", bytes);
+      const checksum = Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, "0")).join("");
+      if (checksum !== String(wheel.sha256).toLowerCase()) throw Error("Prüfsumme des GIS-Zusatzpakets stimmt nicht: " + wheel.file);
+      py.unpackArchive(bytes, "zip", {extractDir: "/engine"});
+    }
+    const engine = await fetch(new URL("./geocraft.zip", location.href));
+    if (!engine.ok) throw Error("geocraft.zip konnte nicht geladen werden.");
+    py.unpackArchive(await engine.arrayBuffer(), "zip", {extractDir: "/engine"});
+    const fs = py.FS;
+    const paths = {};
+    fs.mkdir("/inputs");
+    for (const {kind, blobs} of inputs) {
+      const mount = "/inputs/" + kind;
+      fs.mkdir(mount);
+      fs.mount(fs.filesystems.WORKERFS, {blobs}, mount);
+      const assigned = new Set();
+      for (const {name} of blobs) {
+        const gdb = name.match(/^(.*?\.gdb)(?:\/|$)/i);
+        if (gdb || !/\.(prj|aux\.xml|ovr|msk|tfw|shx|dbf|cpg|shp\.xml)$/i.test(name)) {
+          assigned.add(mount + "/" + (gdb ? gdb[1] : name));
+        }
+      }
+      paths[kind] = [...assigned];
+    }
+    py.globals.set("payload_json", JSON.stringify({project: data.project, source: data.source, paths}));
+    py.globals.set("progress", (value, message) => postMessage({type:"progress", value, message}));
+    const outputs = JSON.parse(py.runPython("import sys\nsys.path.insert(0, '/engine')\nfrom geocraft.browser_run import run\nrun(payload_json, progress)"));
+    for (const path of outputs) {
+      const bytes = fs.readFile(path);
+      postMessage({type:"file", name:path.split("/").pop(), bytes:bytes.buffer}, [bytes.buffer]);
+      fs.unlink(path);
+    }
+    postMessage({type:"done"});
+  } catch (error) {
+    postMessage({type:"error", message:String(error.stack || error)});
   }
-  return [x,Math.max(y,SEA)+3,z];
-}
-async function generate(s){
-  const {width,depth,chunks}=dimensions(s),bud=mobBudget(s);
-  if(!["both","bedrock","java"].includes(s.edition))throw Error("Unknown export edition.");
-  if(!["creative","survival"].includes(s.gameMode))throw Error("Unknown game mode.");
-  const prefix=safeName(s.name);
-  notify("Generierung startet · "+chunks.toLocaleString("de-CH")+" Chunks",0);
-  const doJava=s.edition==="both"||s.edition==="java",doBedrock=s.edition!=="java";
-  const javaRegions=new Map(),entityRegions=new Map(),bedrock=doBedrock?new BedrockDB():null;
-  let mobs=0,done=0;
-  const left=-width/2,top=-depth/2;
-  for(let z=top;z<top+depth;z+=16)for(let x=left;x<left+width;x+=16){
-    if(cancelled)throw Error("Abgebrochen.");
-    const cx=x/16,cz=z/16,chunk=buildChunk(cx,cz,s);
-    if(doJava){
-      const rk=(Math.floor(cx/32))+","+(Math.floor(cz/32));
-      let r=javaRegions.get(rk);
-      if(!r){r=new AnvilRegion(Math.floor(cx/32),Math.floor(cz/32));javaRegions.set(rk,r);}
-      await r.add(cx,cz,javaChunk(chunk));
-    }
-    if(doBedrock)bedrock.add(bedrockChunkRecords(chunk));
-    const entities=creaturesForChunk(cx,cz,s);
-    mobs+=entities.length;
-    if(doJava&&entities.length){
-      const rk=(Math.floor(cx/32))+","+(Math.floor(cz/32));
-      let r=entityRegions.get(rk);
-      if(!r){r=new AnvilRegion(Math.floor(cx/32),Math.floor(cz/32));entityRegions.set(rk,r);}
-      await r.add(cx,cz,javaEntities(cx,cz,entities,s.seed));
-    }
-    done++;
-    if(done%Math.max(1,Math.floor(chunks/250))===0||done===chunks){
-      notify("Gelände, Lebensräume und Export · "+done.toLocaleString("de-CH")+" / "+chunks.toLocaleString("de-CH")+" Chunks",
-        Math.round(done/chunks*90));
-      await yieldFrame();
-    }
-  }
-  if(cancelled)throw Error("Abgebrochen.");
-  const spawn=spawnPoint(s);
-  const reports=[];
-  if(doJava){
-    notify("Java-Welt verpacken",91);
-    const zip=new ZipBuilder();
-    zip.add(prefix+"/level.dat",await gzip(levelJava(prefix,spawn,s)));
-    zip.add(prefix+"/session.lock",new Uint8Array(8));
-    for(const [key,region]of javaRegions){
-      const [rx,rz]=key.split(",");
-      zip.add(prefix+"/region/r."+rx+"."+rz+".mca",region.finish());
-    }
-    for(const [key,region]of entityRegions){
-      const [rx,rz]=key.split(",");
-      zip.add(prefix+"/entities/r."+rx+"."+rz+".mca",region.finish());
-    }
-    zip.add(prefix+"/GEОCRAFT_INFO.txt",encoder.encode("GeoCraft Browser: synthetic procedural world.\n"+
-      "Minecraft Java 1.20.4, not georeferenced. Seed: "+s.seed+"\n"+
-      "Entities: "+mobs+"\n"));
-    const result=await zip.finish();
-    postMessage({type:"file",name:prefix+"-Java.zip",blob:result,edition:"java"});
-    reports.push({edition:"Java",size:result.size,regions:javaRegions.size,entities:mobs});
-  }
-  if(doBedrock){
-    if(cancelled)throw Error("Abgebrochen.");
-    notify("Bedrock-LevelDB und .mcworld verpacken",95);
-    const zip=new ZipBuilder(),files=bedrock.finish();
-    for(const [path,data]of Object.entries(files))zip.add(path,data);
-    zip.add("level.dat",bedrockLevel(prefix,spawn,s));
-    zip.add("levelname.txt",encoder.encode(prefix));
-    // No Bedrock actor entities are emitted: Bedrock uses a different actor
-    // database schema, not Java's external entity-region files.
-    zip.add("geocraft-info.txt",encoder.encode("Generated by GeoCraft Browser.\n"+
-      "Synthetic procedural terrain, not Swiss GIS data.\n"+
-      "Bedrock target: 1.20.50. Survival enables natural mob spawning.\n"+
-      "Preplaced creatures are currently available in Java export only.\n"));
-    const result=await zip.finish();
-    postMessage({type:"file",name:prefix+".mcworld",blob:result,edition:"bedrock"});
-    reports.push({edition:"Bedrock",size:result.size,records:bedrock.sequence,entities:0});
-  }
-  notify("Beide Welten fertig",100);
-  postMessage({type:"done",report:{chunks,mobs,requestedMobs:bud.wanted,cap:bud.cap,reports,spawn}});
-}
-self.onmessage=async({data})=>{
-  if(data?.type==="cancel"){cancelled=true;return;}
-  if(data?.type!=="generate")return;
-  cancelled=false;
-  try{await generate(data.settings);}catch(error){postMessage({type:"error",message:String(error?.stack||error)});}
 };

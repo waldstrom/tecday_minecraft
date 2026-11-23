@@ -10,7 +10,7 @@ import html
 import math
 import re
 import time
-from concurrent.futures import ThreadPoolExecutor
+from .parallel import io_map
 from datetime import datetime, timezone
 from pathlib import PurePosixPath
 from typing import Any
@@ -449,8 +449,8 @@ def build_download_plan(bbox_lv95, datasets: list[str], resolution: float = 2,
         assets.extend(found)
     if len(assets) > MAX_ASSETS:
         raise CatalogError(f"Der Ausschnitt benötigt {len(assets)} Dateien. Bitte ein kleineres Gebiet wählen.")
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        assets = list(pool.map(_enrich_size, assets))
+    with io_map(4) as map_items:
+        assets = list(map_items(_enrich_size, assets))
     if any(a["dataset"] == "tlm" for a in assets):
         warnings.append("swissTLM3D wird als gesamtschweizerisches GeoPackage-Archiv bereitgestellt. "
                         "Der Gebietsausschnitt reduziert die Downloadgröße nicht. Der Zuschnitt erfolgt lokal; "

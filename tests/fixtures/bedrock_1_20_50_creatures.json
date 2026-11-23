@@ -1,0 +1,218 @@
+{
+  "source": "https://github.com/Mojang/bedrock-samples/tree/v1.20.50.3/behavior_pack/entities",
+  "source_commit": "cedc6e4171113766a66aa4832aa9ef3b046780fe",
+  "note": "Group names and collision boxes from official vanilla behavior definitions. The cod definition is fish.json. No game import is implied.",
+  "entities": {
+    "bat": {
+      "identifier": "minecraft:bat",
+      "component_groups": [],
+      "collision_box": {
+        "width": 0.5,
+        "height": 0.9
+      }
+    },
+    "cat": {
+      "identifier": "minecraft:cat",
+      "component_groups": [
+        "minecraft:cat_baby",
+        "minecraft:cat_adult",
+        "minecraft:cat_wild",
+        "minecraft:cat_tame",
+        "minecraft:cat_gift_for_owner",
+        "minecraft:cat_white",
+        "minecraft:cat_tuxedo",
+        "minecraft:cat_red",
+        "minecraft:cat_siamese",
+        "minecraft:cat_british",
+        "minecraft:cat_calico",
+        "minecraft:cat_persian",
+        "minecraft:cat_ragdoll",
+        "minecraft:cat_tabby",
+        "minecraft:cat_black",
+        "minecraft:cat_jellie"
+      ],
+      "collision_box": {
+        "width": 0.6,
+        "height": 0.7
+      }
+    },
+    "chicken": {
+      "identifier": "minecraft:chicken",
+      "component_groups": [
+        "minecraft:chicken_baby",
+        "minecraft:chicken_adult"
+      ],
+      "collision_box": {
+        "width": 0.6,
+        "height": 0.8
+      }
+    },
+    "cod": {
+      "identifier": "minecraft:cod",
+      "component_groups": [],
+      "collision_box": {
+        "width": 0.6,
+        "height": 0.3
+      }
+    },
+    "cow": {
+      "identifier": "minecraft:cow",
+      "component_groups": [
+        "minecraft:cow_baby",
+        "minecraft:cow_adult"
+      ],
+      "collision_box": {
+        "width": 0.9,
+        "height": 1.3
+      }
+    },
+    "drowned": {
+      "identifier": "minecraft:drowned",
+      "component_groups": [
+        "minecraft:baby_drowned",
+        "minecraft:adult_drowned",
+        "minecraft:mode_switcher",
+        "minecraft:ranged_mode",
+        "minecraft:ranged_equipment",
+        "minecraft:melee_mode",
+        "minecraft:melee_equipment",
+        "minecraft:hunter_mode",
+        "minecraft:wander_mode",
+        "minecraft:can_break_doors"
+      ],
+      "collision_box": {
+        "width": 0.6,
+        "height": 1.9
+      }
+    },
+    "husk": {
+      "identifier": "minecraft:husk",
+      "component_groups": [
+        "minecraft:look_to_start_zombie_transformation",
+        "minecraft:start_zombie_transformation",
+        "minecraft:convert_to_zombie",
+        "minecraft:convert_to_baby_zombie",
+        "minecraft:zombie_husk_baby",
+        "minecraft:zombie_husk_adult",
+        "minecraft:zombie_husk_jockey",
+        "minecraft:can_break_doors"
+      ],
+      "collision_box": {
+        "width": 0.6,
+        "height": 1.9
+      }
+    },
+    "pig": {
+      "identifier": "minecraft:pig",
+      "component_groups": [
+        "minecraft:pig_baby",
+        "minecraft:pig_transform",
+        "minecraft:pig_adult",
+        "minecraft:pig_unsaddled",
+        "minecraft:pig_saddled"
+      ],
+      "collision_box": {
+        "width": 0.9,
+        "height": 0.9
+      }
+    },
+    "rabbit": {
+      "identifier": "minecraft:rabbit",
+      "component_groups": [
+        "baby",
+        "adult",
+        "coat_brown",
+        "coat_white",
+        "coat_black",
+        "coat_splotched",
+        "coat_desert",
+        "coat_salt"
+      ],
+      "collision_box": {
+        "width": 0.67,
+        "height": 0.67
+      }
+    },
+    "salmon": {
+      "identifier": "minecraft:salmon",
+      "component_groups": [
+        "scale_small",
+        "scale_normal",
+        "scale_large"
+      ],
+      "collision_box": {
+        "width": 0.5,
+        "height": 0.5
+      }
+    },
+    "sheep": {
+      "identifier": "minecraft:sheep",
+      "component_groups": [
+        "minecraft:loot_sheared",
+        "minecraft:loot_wooly",
+        "minecraft:rideable_sheared",
+        "minecraft:rideable_wooly",
+        "minecraft:sheep_baby",
+        "minecraft:sheep_adult",
+        "minecraft:sheep_dyeable",
+        "minecraft:sheep_sheared",
+        "minecraft:sheep_white",
+        "minecraft:sheep_brown",
+        "minecraft:sheep_black",
+        "minecraft:sheep_gray",
+        "minecraft:sheep_light_gray",
+        "minecraft:sheep_pink",
+        "minecraft:sheep_red"
+      ],
+      "collision_box": {
+        "width": 0.9,
+        "height": 1.3
+      }
+    },
+    "skeleton": {
+      "identifier": "minecraft:skeleton",
+      "component_groups": [
+        "in_powder_snow",
+        "got_out_of_powder_snow_environment_sensor",
+        "minecraft:lightning_immune",
+        "become_stray",
+        "minecraft:ranged_attack",
+        "minecraft:melee_attack"
+      ],
+      "collision_box": {
+        "width": 0.6,
+        "height": 1.9
+      }
+    },
+    "witch": {
+      "identifier": "minecraft:witch",
+      "component_groups": [
+        "minecraft:celebrate",
+        "minecraft:raid_configuration",
+        "minecraft:raid_persistence"
+      ],
+      "collision_box": {
+        "width": 0.6,
+        "height": 1.9
+      }
+    },
+    "zombie": {
+      "identifier": "minecraft:zombie",
+      "component_groups": [
+        "minecraft:look_to_start_drowned_transformation",
+        "minecraft:start_drowned_transformation",
+        "minecraft:convert_to_drowned",
+        "minecraft:convert_to_baby_drowned",
+        "minecraft:zombie_baby",
+        "minecraft:zombie_adult",
+        "minecraft:zombie_jockey",
+        "minecraft:can_have_equipment",
+        "minecraft:can_break_doors"
+      ],
+      "collision_box": {
+        "width": 0.6,
+        "height": 1.9
+      }
+    }
+  }
+}

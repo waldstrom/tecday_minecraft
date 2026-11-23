@@ -1,0 +1,111 @@
+{
+  "date": "2026-11-23",
+  "runtime": "0.29.3",
+  "execution": "Pyodide in Node.js (WebAssembly)",
+  "scope": "Shared browser Python pipeline in actual WebAssembly; browser UI covered separately by Chromium CI.",
+  "bbox_lv95": [
+    2630000,
+    1268000,
+    2631024,
+    1269024
+  ],
+  "resolution_m": 1,
+  "shape_blocks": [
+    1024,
+    1024
+  ],
+  "terrain_depth": 40,
+  "base_y": 48,
+  "creature_mode": "mixed",
+  "creature_density_per_chunk": 2,
+  "seconds_after_runtime_loaded": 18.403182448,
+  "sources": [
+    {
+      "filename": "swissalti3d_2021_2630-1268_0.5_2056_5728.tif",
+      "url": "https://data.geo.admin.ch/ch.swisstopo.swissalti3d/swissalti3d_2021_2630-1268/swissalti3d_2021_2630-1268_0.5_2056_5728.tif",
+      "sha256": "76b9f8c0159ac8573dd8af0f287a9a6c8823e7e44a9a1cb145b1a7f215bf2f7d",
+      "provider": "Bundesamt für Landestopografie swisstopo",
+      "license_url": "https://www.swisstopo.admin.ch/en/terms-of-use-free-geodata-and-geoservices"
+    },
+    {
+      "filename": "swissalti3d_2021_2630-1269_0.5_2056_5728.tif",
+      "url": "https://data.geo.admin.ch/ch.swisstopo.swissalti3d/swissalti3d_2021_2630-1269/swissalti3d_2021_2630-1269_0.5_2056_5728.tif",
+      "sha256": "acac97b71912ebf06bb6a513385761257c99a284757a611f22d3f903627b9682",
+      "provider": "Bundesamt für Landestopografie swisstopo",
+      "license_url": "https://www.swisstopo.admin.ch/en/terms-of-use-free-geodata-and-geoservices"
+    },
+    {
+      "filename": "swissalti3d_2021_2631-1268_0.5_2056_5728.tif",
+      "url": "https://data.geo.admin.ch/ch.swisstopo.swissalti3d/swissalti3d_2021_2631-1268/swissalti3d_2021_2631-1268_0.5_2056_5728.tif",
+      "sha256": "8f1defb685b7cdfe98caaaf2f0f196a9a3f42adec85bc88b10032b5459124ccf",
+      "provider": "Bundesamt für Landestopografie swisstopo",
+      "license_url": "https://www.swisstopo.admin.ch/en/terms-of-use-free-geodata-and-geoservices"
+    },
+    {
+      "filename": "swissalti3d_2021_2631-1269_0.5_2056_5728.tif",
+      "url": "https://data.geo.admin.ch/ch.swisstopo.swissalti3d/swissalti3d_2021_2631-1269/swissalti3d_2021_2631-1269_0.5_2056_5728.tif",
+      "sha256": "6f925a0bb6b6bbe01cc9af1c13162008d988a1b91173b257810327a2bec82804",
+      "provider": "Bundesamt für Landestopografie swisstopo",
+      "license_url": "https://www.swisstopo.admin.ch/en/terms-of-use-free-geodata-and-geoservices"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "world.zip",
+      "bytes": 3943943,
+      "sha256": "72fe0f99b874a2f6978c25165e2e8448873f953f971ec099f3243eafd11c32d5"
+    },
+    {
+      "name": "world.mcworld",
+      "bytes": 2268904,
+      "sha256": "a077c64a1e0a8c98bcdbfe14744efd6a742f0eb35296adedd0cc5e26b3ffb3b7"
+    }
+  ],
+  "independent_validation": {
+    "passed": true,
+    "validator": "Native CPython with independent nbtlib and plyvel readers",
+    "source": "Actual Pyodide/WebAssembly exports",
+    "shape_blocks": [
+      1024,
+      1024
+    ],
+    "java_chunks": 4096,
+    "bedrock_chunks": 4096,
+    "bedrock_subchunks": 98304,
+    "java_entities": 8192,
+    "bedrock_entities": 8192,
+    "bedrock_records": 135168,
+    "species": {
+      "bat": 22,
+      "chicken": 982,
+      "cow": 1003,
+      "husk": 1587,
+      "pig": 983,
+      "rabbit": 947,
+      "sheep": 924,
+      "skeleton": 9,
+      "witch": 1726,
+      "zombie": 9
+    },
+    "checks": {
+      "both_archive_crcs": "passed",
+      "all_anvil_records_and_nbt": "passed",
+      "all_expected_chunks_and_subchunks": "passed",
+      "native_leveldb_checksums_and_recovery": "passed",
+      "unique_java_uuids": "passed",
+      "unique_bedrock_actor_keys_and_digests": "passed",
+      "species_positions_rotations_per_chunk": "passed after Java float32 quantization",
+      "metadata_counts": "passed"
+    },
+    "maximum_coordinate_float32_rounding_error_blocks": 2.1362304636340923e-06,
+    "elapsed_seconds": 2.825,
+    "limitations": [
+      "No Minecraft client import or gameplay test."
+    ]
+  },
+  "limitations": [
+    "One execution on the review runner, not a cross-device performance promise.",
+    "The 1024 test used real elevation tiles. The separate compressed 48×32 fixture includes orthophoto and 3D buildings.",
+    "No Minecraft client import or gameplay test."
+  ]
+}
