@@ -214,6 +214,11 @@ def test_api_download_does_not_reserve_world_job_and_attaches_before_run(tmp_pat
         # A normal world job remains possible while national TLM downloads.
         submitted = []
         monkeypatch.setattr(app.state.jobs, "submit", lambda project, kind, assets: submitted.append(project) or {"kind": kind})
+        old["plan"] = {"assets": [{"id": "tlm-1", "dataset": "tlm"}, {"id": "dem-1", "dataset": "dem"}]}
+        app.state.store.put("projects", old)
+        duplicate = client.post(f"/api/projects/{old['id']}/download", json={"asset_ids": ["tlm-1"]})
+        assert duplicate.status_code == 409
+        assert not submitted
         response = client.post(f"/api/projects/{old['id']}/workflow", json={"allow_national_download": True})
         assert response.status_code == 200
         assert submitted[-1]["_workflow_options"]["allow_national_download"] is False
@@ -223,9 +228,10 @@ def test_api_download_does_not_reserve_world_job_and_attaches_before_run(tmp_pat
         assert ready.json()["available"] and ready.headers["cache-control"] == "no-store"
         new = client.post("/api/projects", json={"name": "After setup"}).json()
         assert new["paths"]["tlm"] == ready.json()["paths"]
-        response = client.post(f"/api/projects/{old['id']}/workflow", json={})
+        response = client.post(f"/api/projects/{old['id']}/workflow", json={"asset_ids": ["dem-1"]})
         assert response.status_code == 200
         assert submitted[-1]["paths"]["tlm"] == ready.json()["paths"]
+        assert submitted[-1]["plan"]["assets"][1]["id"] == "dem-1"
         saved = app.state.store.get("projects", old["id"])
         assert saved["paths"]["tlm"] == ready.json()["paths"]
         assert "_workflow_options" not in saved
