@@ -52,7 +52,7 @@ def artifacts(*, vendored=False):
     yield "vendor/" + extra["file"], wheel
     for name in ["LICENSE.tifffile.txt", "tifffile.json"]:
         yield "vendor/" + name, (BROWSER / "vendor" / name).read_bytes()
-    for name in ["worker.js", "app.js", "style.css", "ranges.js", "fhnw-logo.svg"]:
+    for name in ["worker.js", "app.js", "wizard.js", "tlm-cache.js", "tlm-worker.js", "style.css", "ranges.js", "fhnw-logo.svg"]:
         yield name, (BROWSER / name).read_bytes()
 
 
