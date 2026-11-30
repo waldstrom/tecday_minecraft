@@ -20,6 +20,7 @@ from . import __version__
 from .jobs import ACTIVE, JobManager
 from .models import AssetSelection, PathSettings, ProjectSettings, WorkflowSettings
 from .store import Store, now
+from .tlm_bootstrap import ACTIVE as TLM_ACTIVE, TlmBootstrap
 
 DEPENDENCIES = {
     "FastAPI": "fastapi", "NumPy": "numpy", "Rasterio": "rasterio",
@@ -61,14 +62,17 @@ def dependency_versions():
 def create_app(data_dir: Path, shutdown_callback=None, shutdown_token: str | None = None) -> FastAPI:
     store = Store(data_dir)
     jobs = JobManager(store)
+    tlm = TlmBootstrap(store)
 
     @asynccontextmanager
     async def lifespan(app):
         yield
         jobs.shutdown()
+        tlm.shutdown()
 
     app = FastAPI(title="GeoCraft Studio", version=__version__, lifespan=lifespan)
     app.state.store, app.state.jobs = store, jobs
+    app.state.tlm = tlm
     app.add_middleware(
         TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "[::1]", "testserver"]
     )
@@ -112,6 +116,30 @@ def create_app(data_dir: Path, shutdown_callback=None, shutdown_token: str | Non
 
     def start(project: dict, kind: str, assets=None):
         try:
+            if jobs.active():
+                raise RuntimeError("Es läuft bereits ein Auftrag. Bitte abschließen oder abbrechen.")
+            bootstrap = tlm.status()
+            if bootstrap["status"] in TLM_ACTIVE:
+                selected = list(assets or [])
+                options = project.get("_workflow_options", {})
+                selected_ids = options.get("asset_ids", [])
+                selected += [asset for asset in (project.get("plan") or {}).get("assets", [])
+                             if asset.get("id") in selected_ids]
+                if any(asset.get("dataset") == "tlm" for asset in selected):
+                    raise RuntimeError("Das Landschaftspaket wird bereits im Hintergrund geladen. "
+                                       "Du kannst die Welt zunächst ohne diesen zusätzlichen Download bauen.")
+                if kind == "workflow":
+                    # Do not let the older project-specific national-download
+                    # switch start a second copy alongside first-run setup.
+                    project.setdefault("_workflow_options", {})["allow_national_download"] = False
+            previous_plan = project.get("plan")
+            if tlm.attach(project):
+                if "asset_ids" in project.get("_workflow_options", {}):
+                    # Explicit reviewed selections refer to the existing plan;
+                    # workflow_assets will filter the now-reused TLM itself.
+                    project["plan"] = previous_plan
+                saved = {key: value for key, value in project.items() if key != "_workflow_options"}
+                store.put("projects", saved)
             return jobs.submit(project, kind, assets)
         except RuntimeError as exc:
             raise HTTPException(409, str(exc)) from exc
@@ -163,6 +191,21 @@ def create_app(data_dir: Path, shutdown_callback=None, shutdown_token: str | Non
     def list_projects(summary: bool = False):
         return store.project_choices() if summary else store.list("projects")
 
+    @app.get("/api/tlm/status")
+    def tlm_status():
+        return tlm.status()
+
+    @app.post("/api/tlm/download")
+    def tlm_download():
+        try:
+            return tlm.start()
+        except RuntimeError as exc:
+            raise HTTPException(409, str(exc)) from exc
+
+    @app.post("/api/tlm/cancel")
+    def tlm_cancel():
+        return tlm.cancel()
+
     @app.get("/api/sources")
     def sources():
         from .sources import get_source_catalog
@@ -182,7 +225,10 @@ def create_app(data_dir: Path, shutdown_callback=None, shutdown_token: str | Non
 
     @app.post("/api/projects", status_code=201)
     def new_project(settings: ProjectSettings):
-        return store.create_project(settings.model_dump())
+        project = store.create_project(settings.model_dump())
+        if tlm.attach(project):
+            store.put("projects", project)
+        return project
 
     @app.get("/api/projects/{project_id}")
     def get_project(project_id: str):
@@ -229,6 +275,7 @@ def create_app(data_dir: Path, shutdown_callback=None, shutdown_token: str | Non
             raise HTTPException(422, "Die Offline-Demo benötigt keine Downloads.")
         from .workflow import plan_project
         try:
+            tlm.attach(project)
             plan = plan_project(project)
         except Exception as exc:
             raise HTTPException(502, f"Downloadplan konnte nicht erstellt werden: {exc}") from exc
@@ -428,6 +475,7 @@ def create_app(data_dir: Path, shutdown_callback=None, shutdown_token: str | Non
         ):
             raise HTTPException(403, "Ungültiges Dienst-Token.")
         jobs.shutdown()
+        tlm.shutdown()
         if shutdown_callback:
             shutdown_callback()
         return {"message": "Dienst wird beendet."}
