@@ -6,6 +6,7 @@ import sqlite3
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -20,7 +21,8 @@ from geocraft.tlm_bootstrap import TlmBootstrap
 
 def vector_container(path: Path) -> str:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(path) as db:
+    # The connection context commits; closing also releases Windows file locks.
+    with closing(sqlite3.connect(path)) as db, db:
         db.execute("CREATE TABLE gpkg_contents (table_name TEXT, data_type TEXT)")
         db.execute("CREATE TABLE TLM_STRASSE (id INTEGER PRIMARY KEY)")
         db.execute("INSERT INTO gpkg_contents VALUES ('TLM_STRASSE', 'features')")
