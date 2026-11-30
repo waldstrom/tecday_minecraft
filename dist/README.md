@@ -6,12 +6,20 @@ Der Inhalt dieses Ordners ist eine statische Webapp für FTP-Hosting, beispielsw
 
 1. Den vollständigen Inhalt von `dist/` in einen gemeinsamen Ordner des Webspace kopieren. Unterordner und Dateinamen beibehalten.
 2. `index.html` über **HTTPS** öffnen. Ein Unterverzeichnis wie `/geocraft/` ist möglich. PHP, Python und Node werden auf dem Webserver nicht benötigt.
-3. Einen kleinen Ausschnitt wählen, die Datenquelle einstellen und **Welt erzeugen** starten. Terminal und Fortschritt zeigen die Verarbeitung auf dem eigenen Gerät.
+3. Im einfachen Assistenten **Ort finden → Welt schmücken → Spielspaß → Losbauen** durchgehen. Neue Welten starten bei **512 × 512 m und 1 m pro Block**. **Geo-Meister** öffnet genaue Daten- und Weltoptionen; das Protokoll erscheint dort ebenfalls.
 4. Die fertige Java-ZIP bzw. `.mcworld` herunterladen. **Abbrechen** beendet den Worker; bereits abgeschlossene Downloads bleiben verfügbar.
 
 `file://` ist kein unterstützter Startweg. Zur lokalen Entwicklung genügt `python -m http.server --directory dist 8000` und `http://localhost:8000`. Browser-Worker, WebAssembly und für nationale LFI-Ausschnitte Service Worker müssen zugelassen sein. Der Server sollte JavaScript korrekt ausliefern; `application/wasm` ermöglicht Streaming-Kompilierung einer lokal bereitgestellten Laufzeit.
 
 Beim ersten Auftrag lädt die Standarddistribution die festgelegte **Pyodide-Version 0.29.3** und ihre GIS-Pakete von jsDelivr. Die Geodateien und erzeugten Welten verarbeitet der Worker lokal. Online-Geodaten und das Hintergrundluftbild kommen direkt von den jeweiligen Anbietern. Ein lokaler Export lädt keine zusätzlichen Geodaten nach; Hintergrundkarte und erstmaliger Laufzeitbezug können weiterhin Internet benötigen.
+
+## Landschafts-Rucksack beim Start
+
+Die Seite prüft ihren dauerhaften Browser-Dateispeicher auf ein fertiges SwissTLM-GeoPackage. Fehlt es, erklärt ein Dialog den Nutzen für Wege, Gewässer, Wald und andere Landschaftsdetails. **Im Hintergrund herunterladen** startet sofort oder nach zehn sichtbaren Sekunden automatisch. **Später herunterladen** und **Ohne Download fortfahren** schließen den Dialog ohne Download. Eine fehlende Speicherfunktion löst keinen automatischen Download aus. Der Rucksack oben öffnet Fortschritt, Pause und erneuten Start.
+
+Der zusätzliche `tlm-worker.js` lädt das offizielle nationale ZIP64-Archiv in OPFS und entpackt es dort mit begrenzten Arbeitspuffern. Die Datei wird erst nach Größen-, CRC- und SQLite-Kopfprüfung verwendet. Ein eigener Web Lock verhindert doppelte Downloads in mehreren Tabs. Verfügbare Origin-Quota wird vor dem vollständigen Abruf geprüft; die temporäre Belegung umfasst Archiv und entpacktes GeoPackage. Ein HTTP-Abbruch kann mit gespeicherten Teilbytes fortgesetzt werden. Browser und Gerätespeicher müssen diese Datenmenge zulassen.
+
+Das Paket bleibt über Neuladen hinweg erhalten, solange der Browser die Website-Daten nicht löscht. Der Tab muss während Download und Entpacken geöffnet bleiben. Eine pausierte oder noch nicht fertige Datei wird niemals an den Welt-Worker übergeben. Wer währenddessen baut, erhält zunächst die verfügbaren Landschaftsdetails und kann später erneut bauen. Lokale ausdrücklich gewählte TLM-Dateien haben Vorrang. Die Grenze für normale ZIP-Importe bleibt bestehen; das vorbereitete nationale GeoPackage wird als bereits entpackte Datei eingebunden.
 
 ## Daten und Grenzen
 
@@ -63,6 +71,7 @@ Anschließend den gesamten Inhalt von `deploy/`, einschließlich `runtime/`, per
 
 ```bash
 node tests/browser_runtime.cjs
+node tests/browser_tlm_cache.cjs
 node tests/frontend_geometry.cjs
 python -m pytest -q
 python scripts/build_browser.py --check
@@ -73,6 +82,7 @@ Die Linux-CI führt außerdem einen echten Chromium-Export mit der bereitgestell
 ```bash
 python -m pip install playwright fiona nbtlib plyvel tifffile==2025.6.11
 python -m playwright install chromium
+python tests/wizard_e2e.py --output browser-test-results/wizard
 python tests/browser_e2e.py --output browser-test-results
 ```
 

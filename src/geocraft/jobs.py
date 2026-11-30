@@ -14,6 +14,22 @@ LOG = logging.getLogger(__name__)
 ACTIVE = {"queued", "running", "cancelling"}
 
 
+def _requests_national_tlm(project: dict, kind: str, assets: list[dict]) -> bool:
+    """Expose national-download intent before the worker starts planning."""
+    if kind in ("download", "run"):
+        return any(asset.get("dataset") == "tlm" for asset in assets)
+    if kind != "workflow" or project.get("demo"):
+        return False
+    options = project.get("_workflow_options", {})
+    if options.get("reuse_local", True) and any(
+            Path(path).exists() for path in project.get("paths", {}).get("tlm", [])):
+        return False
+    if "asset_ids" in options:
+        return any(asset.get("dataset") == "tlm" and asset.get("id") in options["asset_ids"]
+                   for asset in (project.get("plan") or {}).get("assets", []))
+    return "tlm" in project.get("datasets", []) and options.get("allow_national_download", False)
+
+
 class JobManager:
     def __init__(self, store: Store):
         self.store = store
@@ -33,6 +49,7 @@ class JobManager:
                 status="queued", progress=0, message="Auftrag vorbereitet",
                 created_at=now(), started_at=None, finished_at=None,
                 logs=[], result=None, error=None,
+                national_tlm_download=_requests_national_tlm(project, kind, assets or []),
             )
             self.store.put("jobs", job)
             self.cancel_events[job["id"]] = threading.Event()

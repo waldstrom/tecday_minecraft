@@ -39,7 +39,7 @@ class ProjectSettings(ProceduralOptions):
     bbox_lv95: list[float] = Field(default_factory=lambda: [
         2611000, 1267000, 2611512, 1267512
     ], min_length=4, max_length=4)
-    resolution: float = Field(default=2.0, ge=0.5, le=16.0)
+    resolution: float = Field(default=1.0, ge=0.5, le=16.0)
     vertical_scale: float = Field(default=1.0, ge=0.1, le=10.0)
     relief_mode: Literal["auto", "fixed"] = "auto"
     base_y: int = Field(default=48, ge=-48, le=200)
