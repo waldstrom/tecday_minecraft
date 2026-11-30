@@ -1179,8 +1179,12 @@ $("workflow-button").addEventListener("click",()=>action(async()=>{
   await saveProject();
   const typed=$("tlm-reference").value.split(/\r?\n/).map((value)=>value.trim().replace(/^"(.*)"$/,"$1")).filter(Boolean);
   if(JSON.stringify(typed)!==JSON.stringify(state.project.paths?.tlm||[]))await attachTlmReference();
-  const selected=selectedAssets();
-  const allowNational=$("allow-national-download").checked||selected.some((asset)=>asset.dataset==="tlm"&&asset.requires_confirmation);
+  // Basic prepares national TLM only through the separate landscape backpack.
+  // Keep Advanced settings intact, but never inherit a hidden national download
+  // (including an explicitly selected old plan asset) into a Basic world job.
+  const basic=window.GeoCraftWizard?.mode()==="basic";
+  const selected=selectedAssets().filter((asset)=>!basic||asset.dataset!=="tlm");
+  const allowNational=!basic&&($("allow-national-download").checked||selected.some((asset)=>asset.dataset==="tlm"&&asset.requires_confirmation));
   const workflowOptions={reuse_local:true,allow_national_download:allowNational};
   if(state.plan)workflowOptions.asset_ids=selected.map((asset)=>asset.id);
   hidePreview();

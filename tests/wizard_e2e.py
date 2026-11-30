@@ -367,6 +367,65 @@ def desktop_tlm(browser, base, output):
     return result
 
 
+def desktop_basic_tlm_policy(browser, base, output):
+    """A Basic job cannot inherit hidden consent from an Advanced data plan."""
+    result = {}
+    for choice in ("later", "skip"):
+        for inherited in ("none", "automatic", "selected"):
+            backend = Backend(tlm_state="missing")
+            context, page, errors = new_page(browser, backend, clock=True)
+            try:
+                page.goto(base)
+                page.locator("#tlm-dialog").wait_for(state="visible")
+                page.wait_for_function("state.pollTimer !== null")
+                if inherited != "none":
+                    # These values represent the old Advanced form state. They
+                    # must remain available when switching back to that mode.
+                    page.evaluate("""() => {
+                        document.querySelector('#dataset-tlm').checked = true;
+                        document.querySelector('#allow-national-download').checked = true;
+                    }""")
+                if inherited == "selected":
+                    saved = page.evaluate("saveProject()")
+                    plan = {"assets": [
+                        {"id": "dem-safe", "dataset": "dem", "filename": "terrain.tif", "size_bytes": 10},
+                        {"id": "tlm-national", "dataset": "tlm", "filename": "national.gpkg.zip",
+                         "size_bytes": 5000000000, "requires_confirmation": True},
+                    ]}
+                    backend.projects[saved["id"]]["plan"] = plan
+                    page.evaluate("""plan => {
+                        state.project.plan = plan; renderPlan(plan);
+                        document.querySelector('#asset-list input[value="tlm-national"]').checked = true;
+                    }""", plan)
+                page.locator("#tlm-" + choice).click()
+                page.clock.run_for(12000)
+                page.locator('#wizard-steps [data-step="wizard-review"]').click()
+                page.locator("#workflow-button").click()
+                page.wait_for_function("!document.querySelector('#job-active').hidden")
+                workflows = [body for _, path, body in backend.requests if path.endswith("/workflow")]
+                assert len(workflows) == 1
+                assert workflows[0]["allow_national_download"] is False, workflows
+                assert "tlm-national" not in workflows[0].get("asset_ids", [])
+                if inherited == "selected":
+                    assert workflows[0]["asset_ids"] == ["dem-safe"]
+                    assert page.locator('#asset-list input[value="tlm-national"]').is_checked()
+                if inherited != "none":
+                    assert page.locator("#allow-national-download").is_checked()
+                    assert page.locator("#dataset-tlm").is_checked()
+                else:
+                    assert "tlm" not in next(iter(backend.projects.values()))["datasets"]
+                assert backend.downloads == 0, "Basic bypassed the deferred landscape download"
+                assert not errors, errors
+                assert not backend.unexpected, backend.unexpected
+                result[f"{choice}_{inherited}"] = {
+                    "bootstrap_starts": 0, "national_workflow_download": False,
+                    "advanced_settings_preserved": True,
+                }
+            finally:
+                close_context(context, page, output, f"desktop-tlm-policy-{choice}-{inherited}")
+    return result
+
+
 def desktop_mobile(browser, base, output):
     context, page, errors = new_page(browser, Backend(), mobile=True)
     try:
@@ -580,6 +639,7 @@ def main():
             if args.surface in {"desktop", "both"}:
                 report["checks"]["desktop_flow"] = desktop_flow(browser, base, output)
                 report["checks"]["desktop_tlm"] = desktop_tlm(browser, base, output)
+                report["checks"]["desktop_basic_tlm_policy"] = desktop_basic_tlm_policy(browser, base, output)
                 report["checks"]["desktop_mobile"] = desktop_mobile(browser, base, output)
             if args.surface in {"browser", "both"}:
                 report["checks"]["browser_flow"] = browser_flow(browser, base, output)
