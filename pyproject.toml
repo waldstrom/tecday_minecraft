@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "geocraft-studio"
-version = "1.4.0"
+version = "1.5.0"
 description = "Swiss WebGIS workflow with LFI vegetation, semantic materials and Bedrock/Java Minecraft exports"
 readme = "README.md"
 requires-python = ">=3.11,<3.14"

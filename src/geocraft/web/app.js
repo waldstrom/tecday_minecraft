@@ -44,11 +44,11 @@ const DETAIL_CHECKS = {"full-depth": false, "building-cave-links": false, "photo
 EDITABLE_IDS.push("creature-mode", ...Object.keys(DETAIL_NUMBERS), ...Object.keys(DETAIL_CHECKS));
 const FORM_DEFAULTS = {
   "project-name": "Meine Welt", "center-x": 2630500, "center-y": 1267500,
-  "area-width": 512, "area-height": 512, resolution: 2, "vertical-scale": 1,
+  "area-width": 512, "area-height": 512, resolution: 1, "vertical-scale": 1,
   "relief-mode": "auto", edition: "both", "base-y": 48, "terrain-depth": 40, "color-mode": "orthophoto",
   "material-palette": "balanced", "orthophoto-year": "",
   "detail-mode": "adventure", "forest-density": 1, "world-seed": 7139,
-  "game-mode": "creative", "creature-mode": "default", ...DETAIL_NUMBERS,
+  "game-mode": "creative", "creature-mode": "peaceful", ...DETAIL_NUMBERS,
 };
 
 function element(tag, className, text) {
@@ -125,7 +125,7 @@ function setControls() {
   const locked = state.busy || jobActive();
   const exceptions = new Set(["help-toggle", "help-close", "cancel-button", "source-query"]);
   document.querySelectorAll("button, input, select, textarea").forEach((item) => {
-    if (!exceptions.has(item.id) && !item.hasAttribute("data-preview-view") && !item.hasAttribute("data-source-filter")) item.disabled = locked || item.dataset.unavailable === "true";
+    if (!exceptions.has(item.id) && !item.hasAttribute("data-wizard-independent") && !item.hasAttribute("data-preview-view") && !item.hasAttribute("data-source-filter")) item.disabled = locked || item.dataset.unavailable === "true";
   });
   updateDomainControls();
   $("cancel-button").disabled = !jobActive() || state.busy || ["cancelling", "cancel_requested"].includes(state.job?.status);
@@ -134,7 +134,8 @@ function setControls() {
   $("process-button").textContent = locked && jobActive() ? "Auftrag läuft …" : "Nur vorhandene Daten verarbeiten ↗";
   $("workflow-button").textContent = locked && jobActive() ? "Deine Welt entsteht …" : "Daten laden & Welt erzeugen ↗";
   $("rtx-export").disabled = locked || $("edition").value === "java";
-  $("demo-button").textContent = state.busy ? "Bitte warten …" : "Offline-Demo ausprobieren ↗";
+  $("demo-button").textContent = state.busy ? "Bitte warten …" : "Erst mal ausprobieren ↗";
+  window.GeoCraftWizard?.syncControls();
 }
 async function action(work) {
   if (state.busy) return;
@@ -160,11 +161,12 @@ function validateForm() {
       if (id === "orthophoto-year" && field.value === "") continue;
       const value = Number(field.value);
       if (!field.value || !Number.isFinite(value) || (field.min && value < Number(field.min)) || (field.max && value > Number(field.max))) {
+        window.GeoCraftWizard?.revealField(field);
         throw new Error(`Bitte prüfe „${field.labels?.[0]?.textContent || id}“: Der Wert liegt außerhalb des erlaubten Bereichs.`);
       }
-    } else if (!field.checkValidity()) { field.reportValidity(); throw new Error("Bitte prüfe die markierten Projekteinstellungen."); }
+    } else if (!field.checkValidity()) { window.GeoCraftWizard?.revealField(field); field.reportValidity(); throw new Error("Bitte prüfe die markierten Projekteinstellungen."); }
   }
-  if (!$("project-name").value.trim()) { $("project-name").focus(); throw new Error("Gib deiner Welt einen Namen."); }
+  if (!$("project-name").value.trim()) { window.GeoCraftWizard?.revealField($("project-name")); $("project-name").focus(); throw new Error("Gib deiner Welt einen Namen."); }
   const dimensions = [number("area-width"), number("area-height"), number("resolution")];
   if (dimensions.some((value) => !Number.isFinite(value) || value <= 0)) throw new Error("Breite, Höhe und Blockgröße müssen größer als null sein.");
   if (Math.ceil(dimensions[0] / dimensions[2]) > 4096 || Math.ceil(dimensions[1] / dimensions[2]) > 4096) throw new Error("Maximal 4 096 × 4 096 Blöcke pro Projekt. Verkleinere den Ausschnitt oder erhöhe die Meter pro Block.");
@@ -230,6 +232,7 @@ function updateSummary() {
   $("imagery-selection-hint").hidden = $("color-mode").value !== "orthophoto" || $("dataset-orthophoto").checked || !!state.project?.paths?.orthophoto?.length;
   scheduleMap();
   document.querySelectorAll("[data-area]").forEach((button) => button.classList.toggle("selected", Number(button.dataset.area) === w && w === h));
+  window.GeoCraftWizard?.sync();
 }
 async function refreshProjects() {
   const response = await api("/api/projects?summary=true");
@@ -266,7 +269,7 @@ function setForm(project) {
   const values = {
     "project-name": project.name || "Meine Welt", "center-x": (bbox[0] + bbox[2]) / 2,
     "center-y": (bbox[1] + bbox[3]) / 2, "area-width": bbox[2] - bbox[0], "area-height": bbox[3] - bbox[1],
-    resolution: project.resolution ?? 2, "vertical-scale": project.vertical_scale ?? 1,
+    resolution: project.resolution ?? 1, "vertical-scale": project.vertical_scale ?? 1,
     "relief-mode": project.relief_mode ?? "auto",
     edition: project.export_formats?.length === 1 ? project.export_formats[0] : "both",
     "base-y": project.base_y ?? 48, "terrain-depth": project.terrain_depth ?? 40,
@@ -328,6 +331,7 @@ function newProject() {
   $("project-select").value = ""; $("place-query").value = ""; $("place-results").hidden = true;
   $("download-plan").hidden = true; $("fact-source").textContent = "swisstopo";
   fillPaths({}); hidePreview(); renderJob(); notice(""); markDirty(); renderSources(); setControls();
+  window.GeoCraftWizard?.go("area");
   $("area").scrollIntoView({behavior:"smooth", block:"start"});
 }
 async function searchPlaces(event) {
@@ -339,7 +343,7 @@ async function searchPlaces(event) {
   try {
     const response = await api(`/api/places?q=${encodeURIComponent(query)}`, "GET", undefined, 25000);
     const places = asList(response, "results"); list.replaceChildren();
-    if (!places.length) list.append(element("li", "empty", "Kein Ort gefunden. Versuche eine genauere Ortsangabe oder nutze LV95-Koordinaten."));
+    if (!places.length) list.append(element("li", "empty", "Hier haben wir noch nichts gefunden. Versuch es mit einem Ortsnamen und dem Kanton, oder klicke auf die Karte."));
     for (const place of places) {
       const item = element("li");
       const label = String(place.label || place.name || "Ort").replace(/<[^>]*>/g, "");
@@ -935,7 +939,14 @@ function endMapDrag(event,cancelled=false) {
   if($("map-canvas").hasPointerCapture(event.pointerId))$("map-canvas").releasePointerCapture(event.pointerId);
   if(cancelled){updateMapOverlay(drag.geometry);return;}
   const position=drag.last,dx=position.x-drag.start.x,dy=position.y-drag.start.y;
-  if(Math.abs(dx)+Math.abs(dy)<4){updateMapOverlay(drag.geometry);return;}
+  if(Math.abs(dx)+Math.abs(dy)<4){
+    if(window.GeoCraftWizard?.mode()==="basic" && drag.tool==="pan") {
+      const point=positionToCoordinates(position,drag.geometry.bounds);
+      const w=number("area-width"),h=number("area-height");
+      setSelectedBounds([Math.round(point[0])-w/2,Math.round(point[1])-h/2,Math.round(point[0])+w/2,Math.round(point[1])+h/2]);
+    }
+    updateMapOverlay(mapGeometry());return;
+  }
   if(drag.tool==="pan") {
     state.mapView={x:Math.max(2480000,Math.min(2840000,drag.geometry.x-dx/position.width*drag.geometry.span)),y:Math.max(1070000,Math.min(1300000,drag.geometry.y+dy/position.height*drag.geometry.span)),span:drag.geometry.span};loadMap();
   } else if(drag.tool==="move") {
@@ -1248,4 +1259,11 @@ if ("IntersectionObserver" in window) {
   },{rootMargin:"-10% 0px -45% 0px",threshold:[0,.1,.3,.5]});
   ["area","data","world"].forEach((id) => observer.observe($(id)));
 }
+window.GeoCraftDesktop = {
+  api, markDirty, validateForm, payload, newProject, scheduleMap,
+  locked: () => state.busy || jobActive(),
+  job: () => state.job,
+  project: () => state.project,
+  setMapTool,
+};
 initialize();
