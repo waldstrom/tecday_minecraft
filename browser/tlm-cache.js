@@ -14,7 +14,9 @@
   function official(url){const parsed=new URL(url);if(parsed.protocol!=="https:"||parsed.hostname!=="data.geo.admin.ch"||parsed.port||parsed.username||parsed.password)throw Error("Unerwartete Adresse für das Landschaftspaket.");return parsed.href;}
   async function bytes(stream,maximum,signal){
     const reader=stream.getReader(),chunks=[];let size=0;
-    try{while(true){checkAbort(signal);const next=await reader.read();if(next.done)break;size+=next.value.byteLength;if(size>maximum)throw Error("Die Datenquelle liefert einen unerwartet großen Abschnitt.");chunks.push(next.value);}}
+    try{while(true){checkAbort(signal);let timer;let next;
+      try{next=await Promise.race([reader.read(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("Die Verbindung zum Landschaftsserver ist unterbrochen. Bitte erneut versuchen.")),45000);})]);}finally{clearTimeout(timer);}
+      if(next.done)break;size+=next.value.byteLength;if(size>maximum)throw Error("Die Datenquelle liefert einen unerwartet großen Abschnitt.");chunks.push(next.value);}}
     catch(error){await reader.cancel().catch(()=>{});throw error;}
     finally{reader.releaseLock();}
     const result=new Uint8Array(size);let offset=0;for(const chunk of chunks){result.set(chunk,offset);offset+=chunk.length;}return result;
@@ -92,6 +94,12 @@
     async status(){
       try{
         if((await this.getFiles()).length)return{status:"ready",available:true,progress:100,message:"Die Landschaft liegt auf diesem Gerät bereit und wird beim nächsten Weltbau verwendet."};
+        if(this.locks?.query){
+          try{
+            const locks=await this.locks.query();
+            if(locks.held?.some(lock=>lock.name==="geocraft-tlm-download"))return{status:"downloading",available:false,progress:0,message:"Das Landschaftspaket wird in einem anderen GeoCraft-Tab geladen. Du kannst hier deine Welt vorbereiten."};
+          }catch{/* Lock inspection is optional; actual disk contents remain authoritative. */}
+        }
         const partial=await this.json("partial.json");
         return{status:partial?"paused":"missing",available:false,progress:0,message:partial?"Ein Download wartet auf Fortsetzung. Öffne den Landschaftsrucksack, wenn es weitergehen soll.":"Das Landschaftspaket ist auf diesem Gerät noch nicht vorhanden."};
       }catch(error){return{status:"unsupported",available:false,progress:0,message:error.message,error:error.message};}

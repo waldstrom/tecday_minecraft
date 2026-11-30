@@ -11,7 +11,7 @@ function checks(parent, items, defaults) {
     label.append(input, text); el(parent).append(label);
   }
 }
-checks("datasets", labels, ["dem", "orthophoto", "buildings"]);
+checks("datasets", labels, ["dem", "orthophoto", "buildings", "vegetation", "forest_mix", "habitat"]);
 checks("semantics", semantics, ["osm_waterways"]);
 for (const [key,name] of Object.entries({...labels, ...other})) {
   const label = document.createElement("label"), input = document.createElement("input");
@@ -43,17 +43,18 @@ function options() {
   return project;
 }
 function validateProject(project) {
+  const invalid=(message,field)=>{const error=Error(message);error.field=field;throw error;};
   const dimensions = [num("width"), num("height")];
   if (dimensions.some(value => !Number.isInteger(value) || value < 2 || value > 1024)) {
-    throw Error("Bitte eine Breite und Länge von 2 bis 1024 ganzen Blöcken wählen.");
+    invalid("Bitte eine Breite und Länge von 2 bis 1024 ganzen Blöcken wählen.", "width");
   }
   const [x0,y0,x1,y1] = project.bbox_lv95;
   if (!project.bbox_lv95.every(Number.isFinite) || x0 < 2300000 || x1 > 3000000 || y0 < 900000 || y1 > 1500000) {
-    throw Error("Bitte einen Ausschnitt innerhalb der Schweizer LV95-Koordinaten wählen.");
+    invalid("Bitte einen Ausschnitt innerhalb der Schweizer LV95-Koordinaten wählen.", "east");
   }
-  if (project.base_y - project.terrain_depth < -64) throw Error("Untergrund würde unter Minecraft Y=−64 reichen. Basishöhe oder Tiefe anpassen.");
+  if (project.base_y - project.terrain_depth < -64) invalid("Untergrund würde unter Minecraft Y=−64 reichen. Basishöhe oder Tiefe anpassen.", "base-y");
   if (el("source").value === "online" && !project.datasets.includes("dem") && !el("files-dem").files.length) {
-    throw Error("Bitte swissALTI3D auswählen oder ein lokales Höhenmodell zuweisen.");
+    invalid("Bitte swissALTI3D auswählen oder ein lokales Höhenmodell zuweisen.", "source");
   }
 }
 let mapSpan = 1280, displayedMap, refreshTimer;
@@ -158,10 +159,10 @@ el("project").onsubmit=async event=>{
   if(!el("project").reportValidity()) return;
   let project;
   try {project=options();validateProject(project);}
-  catch(error){el("status").textContent=String(error.message || error);return;}
+  catch(error){el("status").textContent=String(error.message || error);globalThis.GeoCraftWizard?.revealControl(error.field,String(error.message||error));return;}
   const source=el("source").value, files={};
   for(const input of el("inputs").querySelectorAll("input")) if(input.files.length) (files[input.dataset.kind]??=[]).push(...input.files);
-  if(source==="local" && !files.dem?.length){el("status").textContent="Bitte ein lokales Höhenmodell wählen.";el("local").open=true;el("files-dem").focus();return;}
+  if(source==="local" && !files.dem?.length){el("status").textContent="Bitte ein lokales Höhenmodell wählen.";el("local").open=true;globalThis.GeoCraftWizard?.revealControl("files-dem","Bitte ein lokales Höhenmodell wählen.");el("files-dem").focus();return;}
   el("terminal").replaceChildren();el("percent").textContent="";el("progress").value=0;
   el("generate").disabled=true;el("stop").disabled=false;el("status").textContent="Wird verarbeitet";
   el("configuration").disabled=true;

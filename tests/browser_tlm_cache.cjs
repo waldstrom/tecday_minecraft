@@ -73,6 +73,8 @@ function fixture(options={}){
   const quota=fixture();quota.storage.estimate=async()=>({quota:20,usage:0});await quota.cache.start();assert.equal(quota.states.at(-1).status,"failed");assert.match(quota.states.at(-1).message,/Platz/);assert(!quota.requests.some(r=>!r.method&&!r.headers&&!r.url.includes("/api/stac/")),"Refuse before full-body download when disk space is insufficient");
   const bad=fixture({badCrc:true});await bad.cache.start();assert.equal(bad.states.at(-1).status,"failed");assert.match(bad.states.at(-1).message,/beschädigt/);assert.equal((await bad.cache.getFiles()).length,0);assert(!bad.dir.files.has("ready.json"));assert(!bad.dir.files.has("landscape.zip.part"),"Corrupt completed archives must not poison every retry");
   const unsafe=fixture();const original=unsafe.fetch;unsafe.cache.fetch=async(url,request)=>url.includes("/api/stac/")?Response.json({features:[{assets:{bad:{href:"https://evil.invalid/fixture_2056.gpkg.zip"}}}]}):original(url,request);await unsafe.cache.start();assert.equal(unsafe.states.at(-1).status,"failed");assert.match(unsafe.states.at(-1).message,/Adresse/);
+  const otherTab=fixture();otherTab.cache.locks={query:async()=>({held:[{name:"geocraft-tlm-download"}]})};
+  assert.equal((await otherTab.cache.status()).status,"downloading","A second tab must detect the active origin-wide download before showing an automatic prompt");
   const workerFixture=fixture(),messages=[];
   const context={fetch:workerFixture.fetch,navigator:{storage:workerFixture.storage},TextDecoder,Uint8Array,DataView,URL,DOMException,AbortController,DecompressionStream,Date,setTimeout,clearTimeout,postMessage:message=>messages.push(message)};
   context.globalThis=context;context.self=context;

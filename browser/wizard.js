@@ -114,7 +114,7 @@
   all("[data-size]").forEach(button=>button.onclick=()=>{$("resolution").value="1";$("width").value=$("height").value=button.dataset.size;mapSpan=Math.max(1024,Number(button.dataset.size)*2.5);map();sync();});
   all("[data-play]").forEach(button=>button.onclick=()=>{$("creature-mode").value=button.dataset.play;$("game-mode").value=button.dataset.play==="peaceful"?"creative":"survival";controlChanged();});
   $("basic-creatures").oninput=()=>{$("creature-density").value=$("basic-creatures").value;if($("creature-mode").value==="default")$("creature-mode").value="peaceful";controlChanged();};
-  $("basic-edition").onchange=()=>{$("edition").value=$("basic-edition").value;controlChanged();};
+  $("basic-edition").oninput=$("basic-edition").onchange=()=>{$("edition").value=$("basic-edition").value;controlChanged();};
   $("project").addEventListener("input",sync);$("project").addEventListener("change",sync);
   $("project").addEventListener("invalid",event=>revealInvalid(event.target),true);
   $("project").addEventListener("submit",event=>{
@@ -214,7 +214,7 @@
   $("tlm-later").onclick=()=>{savePreference("later");closeDialog();updateSupply({...tlmState,status:"missing",message:"Du kannst den Landschaftsrucksack oben jederzeit öffnen."});};
   $("tlm-skip").onclick=()=>{savePreference("skip",true);closeDialog();updateSupply({...tlmState,status:"missing",message:"Du baust vorerst mit weniger Landschaftsdetails."});};
   $("tlm-dialog").addEventListener("cancel",event=>{event.preventDefault();$("tlm-later").click();});
-  $("tlm-open").onclick=async()=>{if(supplyWorker){$("tlm-progress-panel").scrollIntoView({behavior:"smooth"});return;}if(tlmState.available){updateSupply(tlmState);$("tlm-progress-panel").scrollIntoView({behavior:"smooth"});return;}showDialog(false);};
+  $("tlm-open").onclick=async()=>{if(supplyWorker||["downloading","extracting","queued"].includes(tlmState.status)){$("tlm-progress-panel").scrollIntoView({behavior:"smooth"});return;}if(tlmState.available){updateSupply(tlmState);$("tlm-progress-panel").scrollIntoView({behavior:"smooth"});return;}showDialog(false);};
   $("tlm-cancel").onclick=()=>supplyWorker?.postMessage({type:"cancel"});
   // A conscious click on either non-default option is handled before its
   // deadline. Keyboard users may pause the countdown while reading choices.
@@ -222,7 +222,7 @@
   async function initSupply(){
     try{
       cache=new GeoCraftTLM.Cache();const state=await cache.status();updateSupply(state);
-      if(!state.available&&!readPreference()&&state.status!=="unsupported")showDialog(true);
+      if(!state.available&&!readPreference()&&["missing","paused","failed"].includes(state.status))showDialog(true);
     }catch(error){updateSupply({status:"unsupported",available:false,message:"Dieser Browser kann das große Landschaftspaket nicht dauerhaft speichern. Du kannst mit weniger Details bauen oder GeoCraft auf dem Desktop verwenden.",error:String(error)});}
   }
   globalThis.GeoCraftWizard={
@@ -230,7 +230,14 @@
       if($("source").value==="demo"||files.tlm?.length||readPreference()==="skip")return;
       if(cache&&tlmState.available){const ready=await cache.getFiles();if(ready.length){files.tlm=ready;if(!project.datasets.includes("tlm"))project.datasets.push("tlm");}}
     },
+    revealControl(id,message){if($(id))revealInvalid($(id));if(message)sayError(message);},
     jobUI,showStep,setMode
   };
+  // A second tab observes the disk and the origin-wide lock; it never starts
+  // another timer or competes for the same national archive.
+  setInterval(async()=>{
+    if(document.hidden||supplyWorker||!cache||tlmState.status!=="downloading")return;
+    try{updateSupply(await cache.status());}catch{/* Keep the last useful status until the next check. */}
+  },4000);
   controls();showStep(0,false);initSupply();
 })();
