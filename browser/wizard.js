@@ -8,7 +8,7 @@
   const scrollBehavior = () => matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
   let step = 0, mode = "basic", searchController, searchSequence = 0;
   let tlmState = {status:"checking",available:false,progress:0,message:"Landschaft wird geprüft"};
-  let cache, supplyWorker, countdown, seconds = 10, previousFocus;
+  let cache, supplyWorker, countdown, seconds = 10, previousFocus, dialogHint = "";
   const panels = all("[data-panel]");
   const sliderSpecs = [
     ["forest","forest-density","🌳","Ein Wald zum Verstecken",.25,6,.25,"Ein paar Bäume","Wald-Wunderland"],
@@ -92,7 +92,7 @@
     mode=value;document.body.dataset.mode=mode;
     $("mode-basic").setAttribute("aria-pressed",String(mode==="basic"));$("mode-advanced").setAttribute("aria-pressed",String(mode==="advanced"));
     $("mode-note").textContent=mode==="basic"?"Vier kleine Schritte. Deine Einstellungen bleiben beim Wechsel erhalten.":"Willkommen an der Werkbank! Klappe genau die Details auf, die du brauchst.";
-    sync();
+    sync();renderSupplyMessages();
   }
   function revealInvalid(input) {
     if(input.closest(".advanced-only"))setMode("advanced");
@@ -177,8 +177,25 @@
   function savePreference(value,persistent=false){try{(persistent?localStorage:sessionStorage).setItem("geocraft-tlm-choice",value);if(!persistent)localStorage.removeItem("geocraft-tlm-choice");}catch{}}
   function stopCountdown(){clearInterval(countdown);countdown=null;$("tlm-countdown").textContent="";}
   function closeDialog(){stopCountdown();$("tlm-dialog").close();previousFocus?.focus?.();}
+  function supplyMessage(){
+    const diagnostic=[tlmState.message,tlmState.error].filter(Boolean).filter((text,index,items)=>items.indexOf(text)===index).join(" ");
+    if(mode==="advanced")return diagnostic;
+    if(tlmState.status==="unsupported")return "Auf diesem Gerät können wir den großen Landschaftsrucksack gerade nicht packen. Du kannst mit weniger Details weiterbauen oder ein anderes Gerät verwenden.";
+    if(tlmState.status==="failed"){
+      if(/Platz|Speicher|Quota/i.test(diagnostic))return "Für das Landschaftspaket fehlt gerade Platz auf diesem Gerät. Du kannst mit weniger Details weiterbauen und es später noch einmal versuchen.";
+      if(/fetch|HTTP|network|Verbindung|erreichbar/i.test(diagnostic))return "Das Landschaftspaket konnte gerade nicht geladen werden. Prüfe deine Internetverbindung und versuche es später noch einmal. Mit weniger Details kannst du schon weiterbauen.";
+      return "Beim Packen des Landschaftsrucksacks hat etwas nicht geklappt. Versuche es noch einmal oder baue zunächst mit weniger Details weiter.";
+    }
+    return tlmState.message||"";
+  }
+  function renderSupplyMessages(){
+    $("tlm-progress-message").textContent=supplyMessage();
+    const problem=["failed","unsupported"].includes(tlmState.status);
+    const detail=mode==="advanced"?(tlmState.error||(problem?tlmState.message:"")||""):(problem?supplyMessage():"");
+    $("tlm-dialog-message").textContent=[dialogHint,detail].filter(Boolean).join(" ");
+  }
   function showDialog(automatic=true){
-    previousFocus=document.activeElement;$("tlm-dialog-message").textContent=tlmState.error||"";
+    previousFocus=document.activeElement;dialogHint="";renderSupplyMessages();
     $("tlm-now").disabled=tlmState.status==="unsupported";$("tlm-dialog").showModal();
     seconds=10;stopCountdown();
     if(automatic&&!$("tlm-now").disabled){
@@ -192,7 +209,7 @@
     $("tlm-chip").textContent=state.available?"Landschaft im Rucksack":state.status==="missing"?"Landschaftspaket fehlt":state.status==="paused"?"Landschaft pausiert":state.status==="unsupported"?"Landschaft später laden":state.status==="failed"?"Landschaft erneut laden":state.status==="extracting"?"Landschaft wird ausgepackt":"Landschaft wird geladen";
     $("tlm-progress-panel").hidden=state.status==="missing"||state.status==="checking";
     $("tlm-progress-title").textContent=state.available?"Der Landschaftsrucksack ist gepackt":state.status==="failed"||state.status==="unsupported"?"Deine Welt kann auch mit weniger Details starten":state.status==="paused"?"Der Landschaftsdownload pausiert":"Die Landschaft kommt in den Rucksack";
-    $("tlm-progress-message").textContent=state.message||state.error||"";
+    renderSupplyMessages();
     $("tlm-progress").value=state.progress||0;$("tlm-progress").hidden=!downloading;
     $("tlm-cancel").hidden=!supplyWorker||!downloading;
     sync();
@@ -219,7 +236,7 @@
   $("tlm-cancel").onclick=()=>supplyWorker?.postMessage({type:"cancel"});
   // A conscious click on either non-default option is handled before its
   // deadline. Keyboard users may pause the countdown while reading choices.
-  $("tlm-dialog").addEventListener("keydown",event=>{if(event.key==="Tab"){stopCountdown();$("tlm-dialog-message").textContent="Automatik pausiert. Wähle in Ruhe, wie es weitergeht.";}});
+  $("tlm-dialog").addEventListener("keydown",event=>{if(event.key==="Tab"){stopCountdown();dialogHint="Automatik pausiert. Wähle in Ruhe, wie es weitergeht.";renderSupplyMessages();}});
   async function initSupply(){
     try{
       cache=new GeoCraftTLM.Cache();const state=await cache.status();updateSupply(state);
