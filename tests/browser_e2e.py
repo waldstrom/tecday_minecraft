@@ -158,18 +158,26 @@ def main():
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 # The UI's background aerial photo is independent of local-file exports.
                 page.route("https://wms.geo.admin.ch/**", lambda route: route.abort())
+                # This export fixture uses local files. The startup landscape
+                # choice is covered separately and must not fetch national data.
+                page.add_init_script("sessionStorage.setItem('geocraft-tlm-choice', 'later')")
                 page.goto(f"http://127.0.0.1:{server.server_port}/")
+                page.click("#mode-advanced")
+                page.locator(".data-cabinet").evaluate("e => e.open = true")
                 page.select_option("#source", "local")
                 for name, value in {"east": 2600024, "north": 1200016, "width": 48,
                                     "height": 32, "base-y": 16, "terrain-depth": 10,
                                     "creature-density": 64}.items():
                     page.locator("#" + name).evaluate("(e, value) => { e.value = value; e.dispatchEvent(new Event('input', {bubbles:true})); }", str(value))
-                page.select_option("#resolution", "1")
-                page.select_option("#creature-mode", "mixed")
-                page.select_option("#edition", "both")
                 page.set_input_files("#files-dem", str(dem))
                 page.set_input_files("#files-buildings", str(buildings))
                 page.set_input_files("#files-orthophoto", str(photo))
+                page.click('[data-step="1"]')
+                page.select_option("#resolution", "1")
+                page.click('[data-step="2"]')
+                page.select_option("#creature-mode", "mixed")
+                page.select_option("#edition", "both")
+                page.click('[data-step="3"]')
                 started = time.monotonic()
                 page.click("#generate")
                 # Playwright's native-disabled predicate applies to form
