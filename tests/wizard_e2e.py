@@ -653,6 +653,46 @@ def browser_tlm(browser, base, output):
     return result
 
 
+def browser_tlm_diagnostics(browser, base, output):
+    backend = Backend()
+    context, page, errors = new_page(browser, backend)
+    raw_error = "Die Landschaftsdatei hat einen ungültigen ZIP-Kopf."
+    worker = "self.onmessage = () => { postMessage(" + json.dumps({
+        "type": "status", "state": {"status": "failed", "available": False,
+                                    "progress": 0, "message": raw_error, "error": raw_error}
+    }) + "); postMessage({type:'finished'}); };"
+    page.route("**/browser/tlm-worker.js", lambda route: route.fulfill(content_type="text/javascript", body=worker))
+    try:
+        page.goto(base + "/browser/")
+        page.locator("#tlm-dialog").wait_for(state="visible")
+        page.locator("#tlm-now").click()
+        page.wait_for_function('document.querySelector("#tlm-chip").textContent === "Landschaft erneut laden"')
+        assert page.locator("#tlm-progress-panel").is_visible()
+        assert "weniger Details" in page.locator("#tlm-progress-message").inner_text()
+        assert raw_error not in page.locator("body").inner_text()
+
+        page.locator("#mode-advanced").click()
+        assert raw_error in page.locator("#tlm-progress-message").inner_text()
+        page.locator("#tlm-open").click()
+        assert page.locator("#tlm-dialog").is_visible()
+        assert raw_error in page.locator("#tlm-dialog-message").inner_text()
+        page.locator("#tlm-now").click()
+        page.wait_for_function('window.__wizardTlmStarts === 2 && document.querySelector("#tlm-chip").textContent === "Landschaft erneut laden"')
+        page.locator("#mode-basic").click()
+        assert "weniger Details" in page.locator("#tlm-progress-message").inner_text()
+        assert raw_error not in page.locator("body").inner_text()
+        page.locator("#tlm-open").click()
+        assert page.locator("#tlm-dialog").is_visible()
+        assert "weniger Details" in page.locator("#tlm-dialog-message").inner_text()
+        assert raw_error not in page.locator("body").inner_text()
+        assert not errors, errors
+        assert not backend.unexpected, backend.unexpected
+        return {"basic_friendly_download_errors": True, "advanced_original_diagnostics": True,
+                "mode_switch_updates_progress_and_dialog": True}
+    finally:
+        close_context(context, page, output, "browser-tlm-diagnostics")
+
+
 def browser_cached_tlm(browser, base, output):
     context, page, errors = new_page(browser, Backend())
     try:
@@ -714,6 +754,7 @@ def main():
                 report["checks"]["browser_flow"] = browser_flow(browser, base, output)
                 report["checks"]["browser_mobile"] = browser_mobile(browser, base, output)
                 report["checks"]["browser_tlm"] = browser_tlm(browser, base, output)
+                report["checks"]["browser_tlm_diagnostics"] = browser_tlm_diagnostics(browser, base, output)
                 report["checks"]["browser_cached_tlm"] = browser_cached_tlm(browser, base, output)
         except Exception as exc:
             report["error"] = str(exc)
