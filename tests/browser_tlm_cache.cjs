@@ -69,6 +69,7 @@ function fixture(options={}){
   paused.cache.notify=state=>{paused.states.push(state);if(state.status==="downloading"&&state.progress>0&&!interrupted){interrupted=true;paused.cache.cancel();}};
   await paused.cache.start();assert.equal(paused.states.at(-1).status,"paused");
   const partial=paused.dir.files.get("landscape.zip.part").data.length;assert(partial>0&&partial<paused.archive.length,"Pause must keep already-written bytes");
+  paused.storage.estimate=async()=>({quota:paused.archive.length+paused.data.length,usage:partial});
   paused.cache.notify=state=>paused.states.push(state);await paused.cache.start();assert.equal(paused.states.at(-1).status,"ready");
   assert(paused.requests.some(request=>request.headers?.Range===`bytes=${partial}-`),"Resumption requests only missing archive bytes");
   const quota=fixture();quota.storage.estimate=async()=>({quota:20,usage:0});await quota.cache.start();assert.equal(quota.states.at(-1).status,"failed");assert.match(quota.states.at(-1).message,/Platz/);assert(!quota.requests.some(r=>!r.method&&!r.headers&&!r.url.includes("/api/stac/")),"Refuse before full-body download when disk space is insufficient");
@@ -87,6 +88,9 @@ function fixture(options={}){
   vm.createContext(context);vm.runInContext(fs.readFileSync(path.join(__dirname,"../browser/tlm-worker.js"),"utf8"),context);
   await context.self.onmessage({data:{type:"start"}});
   assert.equal(messages.at(-1).type,"finished");assert.equal(messages.filter(m=>m.type==="status").at(-1).state.status,"ready","Actual worker must drive the real cache to completion");
+  const readonly=fixture(),originalHandle=readonly.dir.getFileHandle.bind(readonly.dir);
+  readonly.dir.getFileHandle=async(name,options)=>{const handle=await originalHandle(name,options);if(name==="write-check")return{getFile:()=>handle.getFile()};return handle;};
+  assert.equal((await readonly.cache.status()).status,"unsupported");await readonly.cache.start();assert.equal(readonly.requests.length,0,"Missing OPFS writable capability must fail before network or automatic large download");
   const unsupported=new Cache({fetch:good.fetch,storage:{}});assert.equal((await unsupported.status()).status,"unsupported");
   console.log("PASS: SwissTLM ZIP64, streaming CRC, persistent files, reload, pause/resume, quota, retry, source restriction, unsupported storage.");
 })().catch(error=>{console.error(error);process.exitCode=1;});

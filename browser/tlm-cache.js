@@ -91,9 +91,17 @@
         return[file];
       }catch(error){if(error.name==="NotFoundError")return[];throw error;}
     }
+    async capabilities(){
+      const directory=await this.folder(),probe=await directory.getFileHandle("write-check",{create:true});
+      try{
+        if(typeof probe.createWritable!=="function")throw Error("Dieser Browser kann das große Landschaftspaket noch nicht auf Browser-Speicher schreiben. Nutze einen aktuellen Browser oder GeoCraft auf dem Desktop.");
+        try{new DecompressionStream("deflate-raw");}catch{throw Error("Dieser Browser kann das Landschaftspaket noch nicht auspacken. Bitte einen aktuellen Browser oder GeoCraft auf dem Desktop verwenden.");}
+      }finally{await directory.removeEntry("write-check").catch(()=>{});}
+    }
     async status(){
       try{
         if((await this.getFiles()).length)return{status:"ready",available:true,progress:100,message:"Die Landschaft liegt auf diesem Gerät bereit und wird beim nächsten Weltbau verwendet."};
+        await this.capabilities();
         if(this.locks?.query){
           try{
             const locks=await this.locks.query();
@@ -150,7 +158,10 @@
       if(!response.ok||(offset&&(response.status!==206||(rangeHeader&&(!match||Number(match[1])!==offset||Number(match[2])!==asset.size-1||Number(match[3])!==asset.size))))){await response.body?.cancel();throw Error(`Der Landschaftsdownload konnte nicht fortgesetzt werden (HTTP ${response.status}).`);}
       if(!offset&&response.status!==200){await response.body?.cancel();throw Error("Die Datenquelle hat kein vollständiges Landschaftspaket geliefert.");}
       const contentLength=Number(response.headers.get("Content-Length")||0);if(contentLength&&contentLength!==asset.size-offset){await response.body?.cancel();throw Error("Die Größe des Landschaftspakets hat sich verändert. Bitte erneut versuchen.");}
-      const writer=await handle.createWritable({keepExistingData:offset>0}),reader=response.body.getReader();let received=offset,last=0;
+      let writer;
+      try{writer=await handle.createWritable({keepExistingData:offset>0});}
+      catch(error){await response.body?.cancel().catch(()=>{});throw error;}
+      const reader=response.body.getReader();let received=offset,last=0;
       try{
         if(offset)await writer.seek(offset);
         while(true){
@@ -187,10 +198,18 @@
       this.controller=new AbortController();
       try{
         if((await this.getFiles()).length){this.emit("ready",100,"Die Landschaft ist auf diesem Gerät schon vorhanden.");return;}
+        await this.capabilities();
         this.emit("downloading",0,"Wir suchen das aktuelle Landschaftspaket der Schweiz.");
         const asset=await this.asset(),entry=await zipEntry((start,end)=>this.range(asset.url,start,end),asset.size);
         const estimate=await this.storage.estimate?.();
-        if(estimate?.quota&&asset.size+entry.size>estimate.quota-(estimate.usage||0))throw Error("Für das große Landschaftspaket ist im Browser nicht genug Platz. Gib Speicher frei oder verwende GeoCraft auf dem Desktop. Du kannst auch mit weniger Details weiterbauen.");
+        const partial=await this.json("partial.json");let reused=0;
+        if(partial?.url===asset.url&&partial.size===asset.size&&partial.etag===asset.etag){
+          try{reused=Math.min(asset.size,(await(await(await this.folder()).getFileHandle("landscape.zip.part")).getFile()).size);}catch{/* No reusable bytes remain. */}
+        }
+        // A writable stream stages a replacement while the old partial file
+        // still exists. After commit that duplicate goes away before unpacking.
+        const extraNeeded=reused===asset.size?entry.size:Math.max(asset.size,asset.size+entry.size-reused);
+        if(estimate?.quota&&extraNeeded>estimate.quota-(estimate.usage||0))throw Error("Für das große Landschaftspaket ist im Browser nicht genug Platz. Gib Speicher frei oder verwende GeoCraft auf dem Desktop. Du kannst auch mit weniger Details weiterbauen.");
         await this.storage.persist?.().catch(()=>false);
         const archive=await this.downloadArchive(asset);
         // Re-read the actual downloaded directory, not just the earlier network
