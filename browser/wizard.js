@@ -5,6 +5,7 @@
   const $ = id => document.getElementById(id);
   const all = selector => [...document.querySelectorAll(selector)];
   const field = id => Number($(id).value);
+  const scrollBehavior = () => matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
   let step = 0, mode = "basic", searchController, searchSequence = 0;
   let tlmState = {status:"checking",available:false,progress:0,message:"Landschaft wird geprüft"};
   let cache, supplyWorker, countdown, seconds = 10, previousFocus;
@@ -85,7 +86,7 @@
     $("step-counter").textContent=`${step+1} von 4`;
     $("wizard-next").textContent=["Weiter zur Wunschwelt →","Weiter zum Spielspaß →","Alles einpacken →"][step]||"Weiter →";
     sync();
-    if(focus){panels[step].querySelector("h2").focus({preventScroll:true});panels[step].scrollIntoView({behavior:"smooth",block:"start"});}
+    if(focus){panels[step].querySelector("h2").focus({preventScroll:true});panels[step].scrollIntoView({behavior:scrollBehavior(),block:"start"});}
   }
   function setMode(value) {
     mode=value;document.body.dataset.mode=mode;
@@ -214,7 +215,7 @@
   $("tlm-later").onclick=()=>{savePreference("later");closeDialog();updateSupply({...tlmState,status:"missing",message:"Du kannst den Landschaftsrucksack oben jederzeit öffnen."});};
   $("tlm-skip").onclick=()=>{savePreference("skip",true);closeDialog();updateSupply({...tlmState,status:"missing",message:"Du baust vorerst mit weniger Landschaftsdetails."});};
   $("tlm-dialog").addEventListener("cancel",event=>{event.preventDefault();$("tlm-later").click();});
-  $("tlm-open").onclick=async()=>{if(supplyWorker||["downloading","extracting","queued"].includes(tlmState.status)){$("tlm-progress-panel").scrollIntoView({behavior:"smooth"});return;}if(tlmState.available){updateSupply(tlmState);$("tlm-progress-panel").scrollIntoView({behavior:"smooth"});return;}showDialog(false);};
+  $("tlm-open").onclick=async()=>{if(supplyWorker||["downloading","extracting","queued"].includes(tlmState.status)){$("tlm-progress-panel").scrollIntoView({behavior:scrollBehavior()});return;}if(tlmState.available){updateSupply(tlmState);$("tlm-progress-panel").scrollIntoView({behavior:scrollBehavior()});return;}showDialog(false);};
   $("tlm-cancel").onclick=()=>supplyWorker?.postMessage({type:"cancel"});
   // A conscious click on either non-default option is handled before its
   // deadline. Keyboard users may pause the countdown while reading choices.
