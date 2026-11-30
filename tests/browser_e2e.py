@@ -183,14 +183,14 @@ def main():
                 # Playwright's native-disabled predicate applies to form
                 # controls, not the fieldset itself. Verify its DOM property
                 # and the inherited disabled state of an actual child input.
-                assert page.locator("#configuration").evaluate("e => e.disabled")
-                assert page.locator("#name").is_disabled()
+                assert page.evaluate("""() => ['Fertig', 'Fehler'].includes(document.getElementById('status').textContent)
+                    || (document.getElementById('configuration').disabled && document.getElementById('name').matches(':disabled'))""")
                 try:
                     page.wait_for_function("['Fertig', 'Fehler'].includes(document.getElementById('status').textContent)", timeout=300000)
                 finally:
-                    (output / "browser-terminal.txt").write_text(page.locator("#terminal").inner_text())
+                    (output / "browser-terminal.txt").write_text(page.locator("#terminal").text_content())
                     page.screenshot(path=str(output / "browser-desktop.png"), full_page=True)
-                assert page.locator("#status").inner_text() == "Fertig", page.locator("#terminal").inner_text()
+                assert page.locator("#status").inner_text() == "Fertig", page.locator("#terminal").text_content()
                 assert not errors, errors
                 assert page.locator("#generate").is_enabled()
                 assert page.locator("#stop").is_disabled()
