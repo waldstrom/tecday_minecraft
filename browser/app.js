@@ -56,7 +56,7 @@ function validateProject(project) {
     throw Error("Bitte swissALTI3D auswählen oder ein lokales Höhenmodell zuweisen.");
   }
 }
-let mapSpan = 5000, displayedMap, refreshTimer;
+let mapSpan = 1280, displayedMap, refreshTimer;
 function frame() {
   const w = num("width")*num("resolution"), h = num("height")*num("resolution");
   el("bounds").style.width = Math.min(100,100*w/mapSpan)+"%";
@@ -182,6 +182,8 @@ el("project").onsubmit=async event=>{
     if(data.type==="error") finish("Fehler");
   };
   try{
+    if(globalThis.GeoCraftWizard) await globalThis.GeoCraftWizard.prepareGeneration(project,files);
+    if(active!==worker) return;
     if(source==="online" && project.datasets.some(k=>["vegetation","forest_mix"].includes(k)&&!files[k])) await registerRanges();
     if(active===worker) worker.postMessage({source,project,files:source==="demo"?{}:files});
   }catch(error){if(active===worker){terminal(String(error));finish("Fehler");}}
