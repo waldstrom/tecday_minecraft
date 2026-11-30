@@ -251,8 +251,16 @@ async function saveProject() {
   const data = payload();
   const signature = JSON.stringify(data);
   if (state.project && signature === state.savedPayload) return state.project;
+  const referenceBefore = $("tlm-reference").value.split(/\r?\n/).map(value => value.trim().replace(/^"(.*)"$/, "$1")).filter(Boolean);
+  const referenceUnedited = JSON.stringify(referenceBefore) === JSON.stringify(state.project?.paths?.tlm || []);
   const result = state.project ? await api(projectPath(), "PATCH", data) : await api("/api/projects", "POST", data);
   state.project = result.project || result;
+  if (referenceUnedited) {
+    const shared = (state.project.paths?.tlm || []).join("\n");
+    $("tlm-reference").value = shared;
+    const pathField = document.getElementById("path-tlm");
+    if (pathField) pathField.value = shared;
+  }
   rememberProject(state.project.id);
   state.savedPayload = signature;
   state.dirty = false;

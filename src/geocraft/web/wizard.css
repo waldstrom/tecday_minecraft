@@ -317,3 +317,21 @@ body[data-mode=advanced] .wizard-step[aria-current=step] .wizard-step-number { b
 @media(prefers-reduced-motion:reduce) {
   .wizard-enabled * { scroll-behavior:auto!important; animation:none!important; transition:none!important; }
 }
+
+/* Final contrast and compact-step adjustments verified in the actual browser. */
+.wizard-enabled .magic-copy { color:var(--ink); margin-left:0; font-size:inherit; }
+.wizard-enabled .magic-copy strong { color:#365548; }
+.wizard-enabled .magic-card .range-labels { color:#526958; font-size:11px; margin-left:0; }
+.wizard-enabled .magic-card input[type=range] { border:0; box-shadow:none; border-radius:0; }
+.wizard-enabled .wizard-steps { position:sticky; top:0; z-index:17; background:#fffdf5f2; backdrop-filter:blur(12px); }
+body[data-step]:not([data-step=area]) .wizard-hero { display:none; }
+.wizard-enabled .wizard-hero { padding-top:22px; padding-bottom:20px; }
+.wizard-enabled .buddy-scene { height:200px; }
+.wizard-enabled .topbar { min-height:60px; padding-top:10px; padding-bottom:10px; }
+@media(min-width:641px) {
+  .wizard-hero h1 { font-size:clamp(31px,3.2vw,42px); }
+}
+@media(max-width:640px) {
+  .wizard-enabled .wizard-hero h1 { font-size:28px; max-width:300px; }
+  .wizard-enabled .buddy-scene { width:265px; right:1px; transform:scale(.40); opacity:.9; }
+}

@@ -56,8 +56,10 @@
   byId("job-title").textContent = "Hier entsteht dein Abenteuer";
   byId("job-empty").querySelector("strong").textContent = "Die Baumeister sind bereit";
   byId("job-empty").querySelector("p").textContent = "Mit einem Klick auf Losbauen wird dein Ort zur Spielwelt.";
+  const originalHelpClose = byId("help-close");
   byId("help-panel").innerHTML = '<div class="section-heading"><h2>Dein Weg zum Block-Abenteuer</h2></div><p>📍 Such einen Ort und klicke auf die Karte. 🌳 Gestalte deine Welt mit den Reglern. 🐑 Wähle Tiere und Minecraft-Ausgabe. 🚀 Gib deiner Welt einen Namen und klicke auf Losbauen.</p><p>Du kannst jederzeit zurückgehen. Als Geo-Meister findest du zusätzlich Datenquellen, genaue Maße und alle Baueinstellungen. Deine Auswahl bleibt beim Wechsel erhalten.</p>';
-  // The original close button keeps its existing listener when moved out of the help panel.
+  byId("help-panel").querySelector(".section-heading").append(originalHelpClose);
+  // The original close button keeps its listener when moved into the new help copy.
   const help = document.createElement("button"); help.type = "button"; help.className = "text-button"; help.textContent = "So geht’s";
   help.dataset.wizardIndependent = ""; help.onclick = () => { byId("help-panel").hidden = !byId("help-panel").hidden; };
   document.querySelector(".topbar-actions").prepend(help);
@@ -93,7 +95,7 @@
     if (id === "area") app.scheduleMap();
     const heading = byId(id).querySelector("h2");
     heading.tabIndex = -1;
-    if (focus) { heading.focus({preventScroll:true}); byId(id).scrollIntoView({block:"start", behavior:"auto"}); }
+    if (focus) { heading.focus({preventScroll:true}); byId("wizard-steps").scrollIntoView({block:"start", behavior:"auto"}); }
     byId("wizard-live").textContent = `${byId("wizard-position").textContent}: ${heading.textContent}`;
   }
   function setMode(next) {
@@ -205,8 +207,10 @@
   const dialog = byId("tlm-dialog");
   function closePrompt() {
     clearInterval(countdownTimer); countdownTimer = null;
-    if (dialog.open) dialog.close();
-    if (previousFocus?.isConnected) previousFocus.focus({preventScroll:true});
+    const wasOpen = dialog.open;
+    if (wasOpen) dialog.close();
+    if (wasOpen && previousFocus?.isConnected) previousFocus.focus({preventScroll:true});
+    previousFocus = null;
   }
   function paintTlm() {
     const active = ["queued","downloading","cancelling"].includes(tlm.status), ready = tlm.available;
