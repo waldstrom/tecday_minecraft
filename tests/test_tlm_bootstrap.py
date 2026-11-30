@@ -5,12 +5,14 @@ import json
 import sqlite3
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from geocraft.models import ProjectSettings
+from geocraft.jobs import JobManager
 from geocraft.server import create_app
 from geocraft.store import Store
 from geocraft.tlm_bootstrap import TlmBootstrap
@@ -237,3 +239,63 @@ def test_api_download_does_not_reserve_world_job_and_attaches_before_run(tmp_pat
         assert "_workflow_options" not in saved
         rejected = client.post("/api/tlm/download", headers={"Origin": "https://example.com"})
         assert rejected.status_code == 403
+
+
+@pytest.mark.parametrize("options,local,expected", [
+    ({"allow_national_download": True}, False, True),
+    ({"allow_national_download": False}, False, False),
+    ({"allow_national_download": True, "asset_ids": []}, False, False),
+    ({"asset_ids": ["tlm-1"]}, False, True),
+    ({"asset_ids": ["dem-1"]}, False, False),
+    ({"allow_national_download": True}, True, False),
+    ({"allow_national_download": True, "reuse_local": False}, True, True),
+])
+def test_workflow_national_intent_is_recorded_before_worker_runs(manager, monkeypatch, tmp_path, options, local, expected):
+    jobs = JobManager(manager.store)
+    monkeypatch.setattr(jobs.pool, "submit", lambda *args: None)
+    try:
+        project = manager.store.create_project(ProjectSettings(datasets=["tlm"]).model_dump())
+        project["plan"] = {"assets": [{"id": "tlm-1", "dataset": "tlm"}, {"id": "dem-1", "dataset": "dem"}]}
+        project["_workflow_options"] = options
+        if local:
+            project["paths"]["tlm"] = [vector_container(tmp_path / "existing.gpkg")]
+        queued = jobs.submit(project, "workflow")
+        assert queued["national_tlm_download"] is expected
+        assert jobs.active()["national_tlm_download"] is expected
+    finally:
+        jobs.shutdown()
+
+
+def test_project_first_and_simultaneous_bootstrap_do_not_duplicate_tlm(tmp_path, monkeypatch):
+    app = create_app(tmp_path / "app")
+    checked, release = threading.Event(), threading.Event()
+    original_status = app.state.tlm.status
+    def delayed_status():
+        state = original_status()
+        checked.set()
+        assert release.wait(timeout=5)
+        return state
+    # Keep the project job queued to inspect the race without network or disk IO.
+    monkeypatch.setattr(app.state.jobs.pool, "submit", lambda *args: None)
+    monkeypatch.setattr(app.state.tlm, "_download", lambda: None)
+    with TestClient(app, base_url="http://127.0.0.1:8765") as client:
+        project = client.post("/api/projects", json={"name": "Expert download"}).json()
+        project["plan"] = {"assets": [{"id": "tlm-1", "dataset": "tlm"}]}
+        app.state.store.put("projects", project)
+        monkeypatch.setattr(app.state.tlm, "status", delayed_status)
+        with ThreadPoolExecutor(max_workers=2) as requests:
+            first = requests.submit(client.post, f"/api/projects/{project['id']}/download", json={"asset_ids": ["tlm-1"]})
+            try:
+                assert checked.wait(timeout=5)
+                simultaneous = requests.submit(client.post, "/api/tlm/download")
+            finally:
+                release.set()
+            assert first.result(timeout=5).status_code == 200
+            assert simultaneous.result(timeout=5).status_code == 409
+        assert app.state.jobs.active()["national_tlm_download"] is True
+        assert app.state.tlm.future is None
+        # The opposite kind of project job must not block background setup.
+        job = app.state.jobs.active()
+        job["national_tlm_download"] = False
+        app.state.store.put("jobs", job)
+        assert client.post("/api/tlm/download").status_code == 200

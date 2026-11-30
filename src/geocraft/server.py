@@ -116,31 +116,34 @@ def create_app(data_dir: Path, shutdown_callback=None, shutdown_token: str | Non
 
     def start(project: dict, kind: str, assets=None):
         try:
-            if jobs.active():
-                raise RuntimeError("Es läuft bereits ein Auftrag. Bitte abschließen oder abbrechen.")
-            bootstrap = tlm.status()
-            if bootstrap["status"] in TLM_ACTIVE:
-                selected = list(assets or [])
-                options = project.get("_workflow_options", {})
-                selected_ids = options.get("asset_ids", [])
-                selected += [asset for asset in (project.get("plan") or {}).get("assets", [])
-                             if asset.get("id") in selected_ids]
-                if any(asset.get("dataset") == "tlm" for asset in selected):
-                    raise RuntimeError("Das Landschaftspaket wird bereits im Hintergrund geladen. "
-                                       "Du kannst die Welt zunächst ohne diesen zusätzlichen Download bauen.")
-                if kind == "workflow":
-                    # Do not let the older project-specific national-download
-                    # switch start a second copy alongside first-run setup.
-                    project.setdefault("_workflow_options", {})["allow_national_download"] = False
-            previous_plan = project.get("plan")
-            if tlm.attach(project):
-                if "asset_ids" in project.get("_workflow_options", {}):
-                    # Explicit reviewed selections refer to the existing plan;
-                    # workflow_assets will filter the now-reused TLM itself.
-                    project["plan"] = previous_plan
-                saved = {key: value for key, value in project.items() if key != "_workflow_options"}
-                store.put("projects", saved)
-            return jobs.submit(project, kind, assets)
+            # Serialize the two download entry points through the queued-state
+            # publication. Neither request can slip between check and submit.
+            with tlm.lock:
+                if jobs.active():
+                    raise RuntimeError("Es läuft bereits ein Auftrag. Bitte abschließen oder abbrechen.")
+                bootstrap = tlm.status()
+                if bootstrap["status"] in TLM_ACTIVE:
+                    selected = list(assets or [])
+                    options = project.get("_workflow_options", {})
+                    selected_ids = options.get("asset_ids", [])
+                    selected += [asset for asset in (project.get("plan") or {}).get("assets", [])
+                                 if asset.get("id") in selected_ids]
+                    if any(asset.get("dataset") == "tlm" for asset in selected):
+                        raise RuntimeError("Das Landschaftspaket wird bereits im Hintergrund geladen. "
+                                           "Du kannst die Welt zunächst ohne diesen zusätzlichen Download bauen.")
+                    if kind == "workflow":
+                        # Do not let the older project-specific national-download
+                        # switch start a second copy alongside first-run setup.
+                        project.setdefault("_workflow_options", {})["allow_national_download"] = False
+                previous_plan = project.get("plan")
+                if tlm.attach(project):
+                    if "asset_ids" in project.get("_workflow_options", {}):
+                        # Explicit reviewed selections refer to the existing plan;
+                        # workflow_assets will filter the now-reused TLM itself.
+                        project["plan"] = previous_plan
+                    saved = {key: value for key, value in project.items() if key != "_workflow_options"}
+                    store.put("projects", saved)
+                return jobs.submit(project, kind, assets)
         except RuntimeError as exc:
             raise HTTPException(409, str(exc)) from exc
 
@@ -198,7 +201,12 @@ def create_app(data_dir: Path, shutdown_callback=None, shutdown_token: str | Non
     @app.post("/api/tlm/download")
     def tlm_download():
         try:
-            return tlm.start()
+            with tlm.lock:
+                active = jobs.active()
+                if active and active.get("national_tlm_download"):
+                    raise RuntimeError("Dein laufender Weltauftrag lädt das Landschaftspaket bereits. "
+                                       "Es wird anschließend auch für andere Welten wiederverwendet.")
+                return tlm.start()
         except RuntimeError as exc:
             raise HTTPException(409, str(exc)) from exc
 
