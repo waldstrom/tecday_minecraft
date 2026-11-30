@@ -1,4 +1,4 @@
-# GeoCraft Studio 1.4
+# GeoCraft Studio 1.5
 
 **Ein Gebiet der Schweiz auswählen, echte Geodaten verbinden und als Minecraft-Welt erkunden.**
 
@@ -14,9 +14,26 @@ Der Bedrock-Export ist auch für den Import in Minecraft Education vorgesehen.
 Die Anwendung benötigt keine FME-Installation, keinen OpenAI-API-Schlüssel,
 keinen Node-Build und keinen laufenden Minecraft-Server.
 
-![Die Eigernordwand als Minecraft-Blockmodell aus GeoCraft 1.3](docs/images/eigernordwand-1-3.png)
+## Neu in 1.5: die geführte Weltwerkstatt
 
-Eigernordwand, 1536 × 1536 m, 1879 m Höhenunterschied und 3 m pro Block. Die räumliche Vorschau zeigt die exportierten Oberflächenmaterialien. Höhenmodell und Luftbild stammen vom Bundesamt für Landestopografie swisstopo.
+Desktop-Dashboard und statische Browser-Version starten im einfachen Modus. Vier kurze Schritte führen vom Lieblingsort zur fertigen Welt: **Ort finden → Welt verzaubern beziehungsweise schmücken → Spielspaß → Losbauen**. Neue Welten beginnen mit **1 m pro Block** und einem **512 × 512 m großen Quadrat** um den gewählten Kartenpunkt. Ortssuche, Kartenklick, große Piktogramme, bunte Regler und Vor/Zurück-Schaltflächen machen die Auswahl ohne Datenkatalog oder Koordinatenkenntnisse möglich.
+
+**„Ich bin ein Geo-Meister – ich weiß, was ich tue“** öffnet die erweiterte Ansicht. Datenquellen, eigene Dateien, Maße, Materialien, Gebäude, Höhlen und Exportoptionen sind in passenden Schritten und aufklappbaren Gruppen erreichbar. Beide Ansichten verwenden dieselben Projektfelder; ein Wechsel verwirft weder Einstellungen noch zugewiesene Dateien. Gespeicherte Desktop-Projekte behalten ihre bisherigen Werte. Die Standardwerte gelten für neue Welten.
+
+Schon beim Seitenstart prüft GeoCraft, ob das **SwissTLM-Landschaftspaket** vorhanden ist. Andernfalls erklärt ein Dialog seinen Nutzen und bietet **im Hintergrund herunterladen**, **später herunterladen** und **ohne Download fortfahren**. Nach zehn sichtbaren Sekunden startet die Vorauswahl automatisch. Die Alternativen stoppen den Countdown; eine nicht mögliche Verfügbarkeitsprüfung startet keinen Download. Auf dem Desktop lässt sich der Countdown ausdrücklich anhalten, im Browser auch über die Tastaturbedienung des Dialogs.
+
+Der Paketdownload läuft unabhängig vom Weltbau. Vorhandene Daten werden wiederverwendet; fehlgeschlagene oder pausierte Downloads lassen sich fortsetzen. Beim Bauen während des Downloads kommen ausschließlich bereits fertige Daten zum Einsatz. Nach Abschluss kann dieselbe Welt mit den zusätzlichen Landschaftsdetails erneut erzeugt werden.
+
+- **Desktop:** Gemeinsamer Datenbestand für alle Projekte, Erkennung vorhandener GeoPackage-/FileGDB-Verweise und separater Downloadauftrag. Der Fortschritt erscheint im Landschafts-Rucksack.
+- **Browser/FTP:** Eigenständiger Worker und dauerhafter Dateispeicher des Browsers (OPFS). ZIP64-Download und Entpacken erfolgen auf Browser-Datenträger statt im Arbeitsspeicher der Python-Laufzeit. Das nationale Paket benötigt mehrere GB freien Speicher, beim Entpacken vorübergehend Platz für Archiv und Nutzdaten. Fehlende Browserunterstützung oder zu wenig Speicher führen zu einer verständlichen Meldung und erlauben den Weltbau mit weniger Details. Der Browser-Tab muss während seines Downloads geöffnet bleiben.
+
+Die einfache Ansicht versteckt Fachbegriffe und Verarbeitungsprotokolle. Quellenangaben bleiben in den Exporten und im Geo-Meister-Modus verfügbar. Die FHNW-Kennzeichnung lässt auf schmalen Bildschirmen Platz für die Bedienung.
+
+[Aufbau, Downloadzustände und gezielte Prüfungen](docs/WORLD_WIZARD.md)
+
+![Der einfache GeoCraft-Assistent mit farbigen Landschaftsreglern](docs/images/world-wizard-1-5.png)
+
+Die Weltwerkstatt im einfachen Modus. Aufnahme der tatsächlichen Oberfläche aus dem automatisierten Bedienungstest; der gezeigte Datenstatus verwendet eine Testvorgabe.
 
 ## Browser-Version und Kreaturen
 
@@ -29,6 +46,10 @@ Der Besatz ist unabhängig von den Landschaftsreglern wählbar: Spielstandard, f
 [Prüfbericht mit realem 1024 × 1024-WASM-Export](docs/BROWSER_REVIEW.md)
 
 ## Relief und Weltexport in 1.3
+
+![Die Eigernordwand als Minecraft-Blockmodell aus GeoCraft 1.3](docs/images/eigernordwand-1-3.png)
+
+Eigernordwand, 1536 × 1536 m, 1879 m Höhenunterschied und 3 m pro Block. Die räumliche Vorschau zeigt die exportierten Oberflächenmaterialien. Höhenmodell und Luftbild stammen vom Bundesamt für Landestopografie swisstopo.
 
 Mit **Höhenmodell vor dem Export prüfen** zeigt das Dashboard den gemessenen Höhenunterschied und die geplante Minecraft-Höhe. Die Standardeinstellung verschiebt zuerst die Geländebasis. Erst wenn der verfügbare Bauraum nicht reicht, reduziert sie den Höhenfaktor für Gelände und Bauwerke gemeinsam. Die horizontale Auflösung bleibt erhalten. Für maßstabsgebundene Unterrichtsvergleiche lässt sich **Basis und Höhenfaktor exakt einhalten** wählen.
 
