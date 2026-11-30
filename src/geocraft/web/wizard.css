@@ -172,6 +172,9 @@ body.wizard-enabled {
 .wizard-enabled .footer { margin-top:15px; padding:20px 0; font-size:10px; }
 .wizard-enabled .toast { left:50%; font-size:14px; border-radius:12px; padding:12px 18px; }
 .wizard-enabled .notice { font-size:14px; border-radius:14px; }
+.wizard-enabled .basic-job-notice { margin:14px 0; padding:16px; color:#654a27; text-align:left; }
+.wizard-enabled .basic-job-notice p { margin:0; font-size:14px; color:inherit; }
+.wizard-enabled .basic-job-notice .text-button { margin-top:5px; }
 .wizard-enabled .expert-group { margin:0 0 20px; border:1px solid #ddd6e9; border-radius:17px; background:#faf7ff; }
 .expert-group>summary { padding:18px; font-size:16px; font-weight:700; cursor:pointer; }
 .expert-group-body { padding:0 20px 20px; }

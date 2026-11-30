@@ -178,6 +178,9 @@ class Backend:
                 response = {"layers": []}
             elif suffix == "files":
                 response = {"paths": project.get("paths", {})}
+            elif suffix == "preview":
+                route.fulfill(content_type="image/svg+xml", body=MAP_SVG)
+                return
             elif suffix == "paths":
                 project["paths"] = body["paths"]
                 response = project
@@ -426,6 +429,71 @@ def desktop_basic_tlm_policy(browser, base, output):
     return result
 
 
+def desktop_job_notices(browser, base, output):
+    backend = Backend()
+    context, page, errors = new_page(browser, backend)
+    raw_error = "CityGML enthält kein srsName. Bitte das Quell-Koordinatensystem eintragen."
+    raw_warnings = ["LFI-Vegetationshöhen decken 80% des Ausschnitts ab; maskierte Gebäude bleiben ohne CHM-Höhe.",
+                    "2D-Gebäudegrundrisse ohne Höhenattribut werden mit 8 m Höhe extrudiert."]
+    try:
+        page.goto(base)
+        page.locator("#wizard-next").wait_for(state="visible")
+        page.locator('#wizard-steps [data-step="wizard-review"]').click()
+        page.locator("#workflow-button").click()
+        page.wait_for_function('window.GeoCraftDesktop.job()?.status === "running"')
+        backend.jobs[0].update(status="failed", error=raw_error)
+        page.locator("#basic-job-error").wait_for(state="visible")
+        assert not page.locator("#job-error").is_visible()
+        assert "noch nicht fertig" in page.locator("#basic-job-error").inner_text()
+        assert raw_error not in page.locator("body").inner_text()
+        screenshot(page, output, "desktop-basic-job-error")
+        before = page.evaluate("window.GeoCraftDesktop.payload()")
+        page.locator("#basic-job-error button").click()
+        assert page.locator("body").get_attribute("data-mode") == "advanced"
+        assert page.locator("#job-error").is_visible()
+        assert page.locator("#job-error").inner_text() == raw_error
+        assert page.locator("#job-error").evaluate("e => e === document.activeElement")
+        assert not page.locator("#basic-job-error").is_visible()
+        assert page.evaluate("window.GeoCraftDesktop.payload()") == before
+        page.locator('[data-wizard-mode="basic"]').click()
+        assert page.locator("#basic-job-error").is_visible()
+        assert not page.locator("#job-error").is_visible()
+
+        for warnings in [raw_warnings, []]:
+            page.locator("#workflow-button").click()
+            page.wait_for_function('window.GeoCraftDesktop.job()?.status === "running"')
+            assert not page.locator("#basic-job-error").is_visible()
+            assert not page.locator("#basic-result-warnings").is_visible()
+            backend.jobs[0].update(status="completed", progress=100,
+                                   result={"world_mcworld": "world.mcworld", "warnings": warnings})
+            page.locator("#job-result").wait_for(state="visible")
+            assert page.locator("#download-bedrock").is_visible()
+            assert not page.locator("#basic-job-error").is_visible()
+            assert not page.locator("#result-warnings").is_visible()
+            if not warnings:
+                assert not page.locator("#basic-result-warnings").is_visible()
+                break
+            assert page.locator("#basic-result-warnings").is_visible()
+            assert "anders aussehen" in page.locator("#basic-result-warnings").inner_text()
+            assert all(w not in page.locator("body").inner_text() for w in raw_warnings)
+            page.locator("#basic-result-warnings").scroll_into_view_if_needed()
+            screenshot(page, output, "desktop-basic-result-warning")
+            page.locator("#basic-result-warnings button").click()
+            assert page.locator("body").get_attribute("data-mode") == "advanced"
+            assert page.locator("#result-warnings").is_visible()
+            assert page.locator("#result-warnings p").all_text_contents() == raw_warnings
+            assert page.locator("#result-warnings").evaluate("e => e === document.activeElement")
+            assert not page.locator("#basic-result-warnings").is_visible()
+            page.locator('[data-wizard-mode="basic"]').click()
+            assert page.locator("#basic-result-warnings").is_visible()
+        assert not errors, errors
+        assert not backend.unexpected, backend.unexpected
+        return {"basic_friendly_errors": True, "basic_friendly_warnings": True,
+                "advanced_original_details_and_focus": True, "stale_notices_cleared": True}
+    finally:
+        close_context(context, page, output, "desktop-job-notices")
+
+
 def desktop_mobile(browser, base, output):
     context, page, errors = new_page(browser, Backend(), mobile=True)
     try:
@@ -640,6 +708,7 @@ def main():
                 report["checks"]["desktop_flow"] = desktop_flow(browser, base, output)
                 report["checks"]["desktop_tlm"] = desktop_tlm(browser, base, output)
                 report["checks"]["desktop_basic_tlm_policy"] = desktop_basic_tlm_policy(browser, base, output)
+                report["checks"]["desktop_job_notices"] = desktop_job_notices(browser, base, output)
                 report["checks"]["desktop_mobile"] = desktop_mobile(browser, base, output)
             if args.surface in {"browser", "both"}:
                 report["checks"]["browser_flow"] = browser_flow(browser, base, output)

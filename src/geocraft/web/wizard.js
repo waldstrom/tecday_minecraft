@@ -53,6 +53,23 @@
   context.querySelector(".source-note").classList.add("advanced-only");
   const progressCopy = document.createElement("p"); progressCopy.id = "friendly-job-message"; progressCopy.className = "basic-only friendly-job-message";
   byId("job-active").prepend(progressCopy);
+  // Keep the original diagnostics intact, with a simple explanation in Basic.
+  for (const [id, target, tone, message] of [
+    ["basic-job-error", "job-error", "error", "Deine Welt konnte noch nicht fertig gebaut werden. Du kannst es erneut versuchen. Im Geo-Meister-Modus findest du die genaue Meldung."],
+    ["basic-result-warnings", "result-warnings", "warning", "Deine Welt ist bereit. Einige Details können anders aussehen als geplant. Im Geo-Meister-Modus findest du die Hinweise dazu."],
+  ]) {
+    const original = byId(target); original.classList.add("advanced-only"); original.tabIndex = -1;
+    const notice = document.createElement("div"); notice.id = id; notice.className = `basic-only basic-job-notice notice ${tone}`; notice.hidden = true;
+    notice.setAttribute("role", "status");
+    const copy = document.createElement("p"); copy.textContent = message;
+    const details = document.createElement("button"); details.type = "button"; details.className = "text-button"; details.dataset.wizardIndependent = "";
+    details.textContent = "Im Geo-Meister-Modus ansehen";
+    details.onclick = () => {
+      setMode("advanced"); go("wizard-review", false);
+      original.focus({preventScroll:true}); original.scrollIntoView({block:"center", behavior:"auto"});
+    };
+    notice.append(copy, details); original.after(notice);
+  }
   byId("job-title").textContent = "Hier entsteht dein Abenteuer";
   byId("job-empty").querySelector("strong").textContent = "Die Baumeister sind bereit";
   byId("job-empty").querySelector("p").textContent = "Mit einem Klick auf Losbauen wird dein Ort zur Spielwelt.";
@@ -174,7 +191,9 @@
     const job = app.job();
     if (job && job.id !== lastJob && ["queued","running","starting","pending"].includes(job.status)) { lastJob = job.id; go("wizard-review", false); }
     const progress = Number(job?.progress || 0);
-    byId("friendly-job-message").textContent = ["failed","error"].includes(job?.status) ? "Hoppla, beim Bauen hat etwas gehakt. Unten findest du den Hinweis und kannst es erneut versuchen." : ["completed","succeeded","done","success"].includes(job?.status) ? "Juhu! Deine Welt ist bereit zum Einziehen." : progress < 25 ? "Wir packen alles für deinen Lieblingsort zusammen …" : progress < 65 ? "Berge, Bäume und Häuser finden ihren Platz …" : "Noch die letzten Blöcke einpacken. Fast geschafft!";
+    byId("friendly-job-message").textContent = ["failed","error"].includes(job?.status) ? "Hoppla, unsere Baumeister brauchen einen neuen Anlauf." : ["completed","succeeded","done","success"].includes(job?.status) ? "Juhu! Deine Welt ist bereit zum Einziehen." : progress < 25 ? "Wir packen alles für deinen Lieblingsort zusammen …" : progress < 65 ? "Berge, Bäume und Häuser finden ihren Platz …" : "Noch die letzten Blöcke einpacken. Fast geschafft!";
+    byId("basic-job-error").hidden = !job || byId("job-error").hidden;
+    byId("basic-result-warnings").hidden = byId("job-result").hidden || byId("result-warnings").childElementCount === 0;
     byId("wizard-back").disabled = visibleSteps()[0].id === current;
   }
   document.querySelectorAll("[data-wizard-mode]").forEach(button => button.onclick = () => setMode(button.dataset.wizardMode));
