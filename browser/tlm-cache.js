@@ -115,8 +115,12 @@
     async range(url,start,end){
       if(start<0||end<start||end-start+1>MAX_DIRECTORY)throw Error("Ungültiger Archivabschnitt.");
       const response=await this.request(url,{headers:{Range:`bytes=${start}-${end}`}});
-      const match=/^bytes (\d+)-(\d+)\/(\d+)$/.exec(response.headers.get("Content-Range")||"");
-      if(response.status!==206||!match||Number(match[1])!==start||Number(match[2])!==end){await response.body?.cancel();throw Error("Der Landschaftsserver liefert gerade keine passenden Teilabschnitte. Bitte später erneut versuchen.");}
+      const rangeHeader=response.headers.get("Content-Range");
+      const match=/^bytes (\d+)-(\d+)\/(\d+)$/.exec(rangeHeader||"");
+      // swisstopo exposes Content-Length through CORS but currently not
+      // Content-Range. Still require HTTP206 and an exactly bounded body;
+      // validate the range whenever visible, then verify ZIP sizes and CRC.
+      if(response.status!==206||(rangeHeader&&(!match||Number(match[1])!==start||Number(match[2])!==end||Number(match[3])<=end))){await response.body?.cancel();throw Error("Der Landschaftsserver liefert gerade keine passenden Teilabschnitte. Bitte später erneut versuchen.");}
       const data=await bytes(response.body,end-start+1,this.controller.signal);if(data.length!==end-start+1)throw Error("Ein Archivabschnitt ist unvollständig.");return data;
     }
     async asset(){
@@ -142,8 +146,8 @@
       const headers=offset?{Range:`bytes=${offset}-`,...(asset.etag?{"If-Range":asset.etag}:{})}:{};
       const response=await this.request(asset.url,{headers});
       if(offset&&response.status===200)offset=0;
-      const match=/^bytes (\d+)-(\d+)\/(\d+)$/.exec(response.headers.get("Content-Range")||"");
-      if(!response.ok||(offset&&(response.status!==206||!match||Number(match[1])!==offset||Number(match[2])!==asset.size-1||Number(match[3])!==asset.size))){await response.body?.cancel();throw Error(`Der Landschaftsdownload konnte nicht fortgesetzt werden (HTTP ${response.status}).`);}
+      const rangeHeader=response.headers.get("Content-Range"),match=/^bytes (\d+)-(\d+)\/(\d+)$/.exec(rangeHeader||"");
+      if(!response.ok||(offset&&(response.status!==206||(rangeHeader&&(!match||Number(match[1])!==offset||Number(match[2])!==asset.size-1||Number(match[3])!==asset.size))))){await response.body?.cancel();throw Error(`Der Landschaftsdownload konnte nicht fortgesetzt werden (HTTP ${response.status}).`);}
       if(!offset&&response.status!==200){await response.body?.cancel();throw Error("Die Datenquelle hat kein vollständiges Landschaftspaket geliefert.");}
       const contentLength=Number(response.headers.get("Content-Length")||0);if(contentLength&&contentLength!==asset.size-offset){await response.body?.cancel();throw Error("Die Größe des Landschaftspakets hat sich verändert. Bitte erneut versuchen.");}
       const writer=await handle.createWritable({keepExistingData:offset>0}),reader=response.body.getReader();let received=offset,last=0;

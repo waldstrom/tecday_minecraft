@@ -43,6 +43,7 @@ function fixture(options={}){
     if(range){const match=/^bytes=(\d+)-(\d*)$/.exec(range),start=Number(match[1]),end=match[2]?Number(match[2]):archive.length-1;payload=archive.subarray(start,end+1);code=206;headers={"Content-Length":String(payload.length),"Content-Range":`bytes ${start}-${end}/${archive.length}`};}
     let cursor=0;
     const body=new ReadableStream({pull(controller){if(request.signal?.aborted){controller.error(new DOMException("Paused","AbortError"));return;}if(cursor>=payload.length){controller.close();return;}controller.enqueue(new Uint8Array(payload.subarray(cursor,cursor+128)));cursor+=128;}});
+    if(options.hiddenRange)delete headers["Content-Range"];
     return new Response(body,{status:code,headers});
   };
   const cache=new Cache({fetch,storage,notify:state=>states.push(state)});
@@ -73,6 +74,10 @@ function fixture(options={}){
   const quota=fixture();quota.storage.estimate=async()=>({quota:20,usage:0});await quota.cache.start();assert.equal(quota.states.at(-1).status,"failed");assert.match(quota.states.at(-1).message,/Platz/);assert(!quota.requests.some(r=>!r.method&&!r.headers&&!r.url.includes("/api/stac/")),"Refuse before full-body download when disk space is insufficient");
   const bad=fixture({badCrc:true});await bad.cache.start();assert.equal(bad.states.at(-1).status,"failed");assert.match(bad.states.at(-1).message,/beschädigt/);assert.equal((await bad.cache.getFiles()).length,0);assert(!bad.dir.files.has("ready.json"));assert(!bad.dir.files.has("landscape.zip.part"),"Corrupt completed archives must not poison every retry");
   const unsafe=fixture();const original=unsafe.fetch;unsafe.cache.fetch=async(url,request)=>url.includes("/api/stac/")?Response.json({features:[{assets:{bad:{href:"https://evil.invalid/fixture_2056.gpkg.zip"}}}]}):original(url,request);await unsafe.cache.start();assert.equal(unsafe.states.at(-1).status,"failed");assert.match(unsafe.states.at(-1).message,/Adresse/);
+  const cors=fixture({hiddenRange:true});await cors.cache.start();assert.equal(cors.states.at(-1).status,"ready","Actual swisstopo CORS hides Content-Range:206+exact bytes+ZIP CRC remain required");
+  const wrongRange=fixture();const wrongFetch=wrongRange.cache.fetch;wrongRange.cache.fetch=async(url,request)=>{
+    const response=await wrongFetch(url,request);if(request?.headers?.Range)response.headers.set("Content-Range","bytes 99-100/101");return response;
+  };await wrongRange.cache.start();assert.equal(wrongRange.states.at(-1).status,"failed","Visible mismatched Content-Range must still reject before a full download");
   const otherTab=fixture();otherTab.cache.locks={query:async()=>({held:[{name:"geocraft-tlm-download"}]})};
   assert.equal((await otherTab.cache.status()).status,"downloading","A second tab must detect the active origin-wide download before showing an automatic prompt");
   const workerFixture=fixture(),messages=[];
